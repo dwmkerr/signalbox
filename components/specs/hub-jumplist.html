@@ -79,10 +79,9 @@
   .spin { width:11px; height:11px; border-radius:50%; border:1.7px solid rgba(152,152,157,.25);
           border-top-color:#98989D; animation:rot .9s linear infinite; }
   @keyframes rot { to { transform:rotate(360deg); } }
-  /* A pin ahead of the age marks a pinned row - age tier, not the dimmest
-     gray, so user-applied state never reads quieter than the age beside it. */
+  /* Pinned state stays brighter and larger than the adjacent age. */
   .pin { display:inline-flex; vertical-align:middle; margin-right:5px; }
-  .pin svg { fill:#98989D; }
+  .pin svg { fill:#ededed; width:14px; height:16px; }
   /* Quiet dividers keep collapsed sections from competing with the active list. */
   .hdiv { display:flex; align-items:center; gap:7px; margin:8px 10px 0; padding:9px 10px;
           border-top:1px solid #ffffff12; color:#6E6E73; font-size:11px; font-weight:600;
@@ -220,7 +219,9 @@
   .txt .d { color:#97979e; }
   .row.unread .txt .t { font-weight:600; }
   .age { font-size:10px; font-weight:400; }
-  .count { color:#64b5ff; background:#ffffff08; font-size:9.5px; border-radius:4px; padding:1px 5px; }
+  .count { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+           color:#fff; background:#0070e0; font-size:10px; font-weight:600; font-variant-numeric:tabular-nums;
+           height:18px; min-width:18px; border-radius:9px; padding:0 5px; box-sizing:border-box; }
   .needs { color:#ff9f0a; font-size:9.5px; font-weight:500; }
   .right { display:flex; align-items:center; gap:5px; }
   .preview { background:#101012; min-height:0; min-width:0; }
@@ -369,12 +370,14 @@
   <h2>Status marks</h2>
   <p>A session has one attention or unread indicator beside its name. Amber <b>Needs you</b>
   takes priority for a question or error; multiple such sessions show <b>N need you</b>.
-  Otherwise a blue number badge counts unread sessions, remaining visible on selected rows. A collapsed parent includes its
+  Otherwise white semibold digits on a solid blue badge count unread sessions, remaining visible on selected rows.
+  The badge is an 18pt circle for one digit and widens into a pill for larger counts. A collapsed parent includes its
   descendants in these totals; an expanded parent shows only its own state. Do not add a second
   unread dot beside the age. A semibold title still identifies the row's own unread output.</p>
   <p>A small spinner beside the age shows work in the session or its collapsed descendants;
   the tooltip distinguishes the two. The preview line shows the prompt while working and the reply
-  afterward, without a repeated Working prefix or forced italics. Pin and stopped-process marks
+  afterward, without a repeated Working prefix or forced italics. Pinned rows use a bright near-white
+  filled pin at 12pt, with a 14-by-16pt slot and a "Pinned - stays at the top" tooltip. Stopped-process marks
   remain available, and ages stay subdued.</p>
 
   <h2>Subtext</h2>
@@ -928,7 +931,7 @@ function renderList(){
     <div class="row ${i===sel?"sel":""} ${needsCheck(s)?"unread":""}" onclick="select(${i})" oncontextmenu="event.preventDefault();showCtxMenu(${i},event.clientX,event.clientY)">
       <div class="glyph">${AG[s.agent]||AG.generic}</div>
       <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${attentionHTML(s.state)}${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
-      <div class="right">${s.pinned?`<span class="pin">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
+      <div class="right">${s.pinned?`<span class="pin" title="Pinned - stays at the top">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
     </div>`}).join("");
   const older = olderHTML(), hidden = hiddenHTML();
   // Collapsed matches still count, so their sections must suppress the empty state.
@@ -956,7 +959,7 @@ function olderHTML(){
     <div class="row ${i===sel?"sel":""} ${needsCheck(s)?"unread":""}" onclick="select(${i})" oncontextmenu="event.preventDefault();showCtxMenu(${i},event.clientX,event.clientY)">
       <div class="glyph">${AG[s.agent]||AG.generic}</div>
       <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${attentionHTML(s.state)}${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
-      <div class="right">${s.pinned?`<span class="pin">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
+      <div class="right">${s.pinned?`<span class="pin" title="Pinned - stays at the top">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
     </div>`}).join("");
   return out;
 }

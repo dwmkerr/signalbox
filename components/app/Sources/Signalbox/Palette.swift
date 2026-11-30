@@ -126,8 +126,8 @@ enum Theme {
     static let titleUnread = NSColor(hex: 0xEDEDED)
     static let age = NSColor(hex: 0x98989D)
     static let accent = NSColor(hex: 0x0A84FF)
-    // Small counts need enough contrast on both the row and its selected background.
-    static let unreadCount = NSColor(hex: 0x64B5FF)
+    // A solid badge separates unread counts from tags while keeping white digits legible.
+    static let unreadBadge = NSColor(hex: 0x0070E0)
     // Inline code in the preview. A warm tone keeps code visually distinct
     // from links, which share the accent blue and an underline.
     static let codeText = NSColor(hex: 0xE5C07B)
@@ -3285,7 +3285,7 @@ private final class SessionCellView: NSTableCellView {
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
             titleRow.addArrangedSubview(label)
         } else if unread > 0 {
-            let badge = tagPill(String(unread), color: Theme.unreadCount)
+            let badge = unreadBadge(unread)
             badge.toolTip = "\(unread) unread sessions, including collapsed children"
             badge.setAccessibilityLabel("\(unread) unread")
             titleRow.addArrangedSubview(badge)
@@ -3308,12 +3308,16 @@ private final class SessionCellView: NSTableCellView {
         right.spacing = s(5)
         if row.pinned {
             let pin = NSImageView()
-            let config = NSImage.SymbolConfiguration(pointSize: s(10), weight: .semibold)
+            let config = NSImage.SymbolConfiguration(pointSize: s(12), weight: .semibold)
             pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned")?
                 .withSymbolConfiguration(config)
-            // Age tier, not textDim: the pin is user-applied state and must not
-            // read dimmer than the age text beside it.
-            pin.contentTintColor = Theme.age
+            pin.contentTintColor = Theme.titleUnread
+            pin.toolTip = "Pinned - stays at the top"
+            pin.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                pin.widthAnchor.constraint(equalToConstant: s(14)),
+                pin.heightAnchor.constraint(equalToConstant: s(16)),
+            ])
             right.addArrangedSubview(pin)
         }
         if row.processStopped {
@@ -3395,13 +3399,41 @@ private final class SessionCellView: NSTableCellView {
         }
     }
 
+    private func unreadBadge(_ count: Int) -> NSView {
+        let label = NSTextField(labelWithString: String(count))
+        label.font = .monospacedDigitSystemFont(ofSize: s(10), weight: .semibold)
+        label.textColor = .white
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let badge = NSView()
+        badge.wantsLayer = true
+        badge.layer?.cornerRadius = s(9)
+        badge.layer?.backgroundColor = Theme.unreadBadge.cgColor
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(label)
+        badge.setContentHuggingPriority(.required, for: .horizontal)
+        badge.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let inset = s(count < 10 ? 3 : 5)
+        NSLayoutConstraint.activate([
+            badge.heightAnchor.constraint(equalToConstant: s(18)),
+            badge.widthAnchor.constraint(greaterThanOrEqualTo: badge.heightAnchor),
+            label.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: badge.leadingAnchor, constant: inset),
+            label.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -inset),
+        ])
+        return badge
+    }
+
     // A tag is a filing aid, not a status: it gets the quietest treatment on
     // the row - lowercase, dim, no glow - so the mark and the title keep the
     // eye. Marks and ages own colour here; a coloured tag would read as state.
-    private func tagPill(_ tag: String, color: NSColor = Theme.textDim) -> NSView {
+    private func tagPill(_ tag: String) -> NSView {
         let label = NSTextField(labelWithString: tag.lowercased())
         label.font = .systemFont(ofSize: s(9.5), weight: .medium)
-        label.textColor = color
+        label.textColor = Theme.textDim
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
