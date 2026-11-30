@@ -64,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // dismiss it under the pointer; see rebuildMenu.
     private var menuIsTracking = false
     private var menuRebuildDeferred = false
+    // Short enough to read as live, long enough to absorb a replay burst.
+    private static let refreshInterval: Duration = .milliseconds(100)
+    private var refreshPending = false
     private let menu = NSMenu()
     private var sessions: [String: Session] = [:]
     // The hub owns the horizon so the two boards cannot disagree; the default
@@ -531,7 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if prev == nil || prev?.engagedDate != engaged { reposition(key) }
             maybeNotify(new: event, date: date, prev: prev, acked: session.acked, hidden: session.hidden)
         }
-        refreshUI()
+        scheduleRefresh()
     }
 
     // Insert the changed session where engagement MRU puts it (engaged_ts
@@ -930,6 +933,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - UI
 
     private func refreshUI() {
+        // An immediate refresh satisfies any pending stream refresh.
+        refreshPending = false
         updateStatusIcon()
         rebuildMenu()
         palette?.reloadIfVisible()
@@ -960,6 +965,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dot = nil
         }
         statusItem.button?.image = statusItemImage(style: .current, dot: dot)
+    }
+
+    // Stream events arrive in bursts (a forwarder relaying an upstream backlog
+    // sends thousands at once) and every refresh rebuilds the menu from every
+    // session, so a burst coalesces into one refresh per interval. The cost
+    // then tracks time, not event count.
+    private func scheduleRefresh() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.refreshInterval)
+            guard let self, self.refreshPending else { return }
+            self.refreshUI()
+        }
     }
 
     // Shared by the menu and the palette so both surfaces agree.
