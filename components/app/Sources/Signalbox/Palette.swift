@@ -126,6 +126,8 @@ enum Theme {
     static let titleUnread = NSColor(hex: 0xEDEDED)
     static let age = NSColor(hex: 0x98989D)
     static let accent = NSColor(hex: 0x0A84FF)
+    // Small counts need enough contrast on both the row and its selected background.
+    static let unreadCount = NSColor(hex: 0x64B5FF)
     // Inline code in the preview. A warm tone keeps code visually distinct
     // from links, which share the accent blue and an underline.
     static let codeText = NSColor(hex: 0xE5C07B)
@@ -3283,7 +3285,7 @@ private final class SessionCellView: NSTableCellView {
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
             titleRow.addArrangedSubview(label)
         } else if unread > 0 {
-            let badge = tagPill(String(unread), color: Theme.age)
+            let badge = tagPill(String(unread), color: Theme.unreadCount)
             badge.toolTip = "\(unread) unread sessions, including collapsed children"
             badge.setAccessibilityLabel("\(unread) unread")
             titleRow.addArrangedSubview(badge)
