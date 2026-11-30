@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Command } from "../src/command";
 import type { Event, StateDoc } from "../src/event";
-import { Forwarder } from "../src/forwarder";
+import { Forwarder, type ForwarderOptions } from "../src/forwarder";
 import { Hub, listen } from "../src/hub";
 
 const TOKEN = "forwarder-test-token";
@@ -38,7 +38,9 @@ class FakeUpstream {
   private streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
   private enc = new TextEncoder();
 
-  constructor(port = 0) {
+  // A current hub ends every replay with the marker; autoMarker: false stands
+  // in for an older hub, or lets a test choose when the replay ends.
+  constructor(port = 0, private opts: { autoMarker?: boolean } = {}) {
     this.server = Bun.serve({
       hostname: "127.0.0.1",
       port,
@@ -53,6 +55,14 @@ class FakeUpstream {
 
   pushCommand(c: Command): void {
     this.push("command", c);
+  }
+
+  pushMarker(): void {
+    this.write(": replayed\n\n");
+  }
+
+  pushComment(): void {
+    this.write(": heartbeat\n\n");
   }
 
   async stop(): Promise<void> {
@@ -78,7 +88,9 @@ class FakeUpstream {
     if (req.method === "GET" && url.pathname === "/stream") {
       let current: ReadableStreamDefaultController<Uint8Array> | null = null;
       const streams = this.streams;
-      const connected = this.enc.encode(": connected\n\n");
+      const connected = this.enc.encode(
+        this.opts.autoMarker === false ? ": connected\n\n" : ": connected\n\n: replayed\n\n"
+      );
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           current = controller;
@@ -100,7 +112,11 @@ class FakeUpstream {
   }
 
   private push(label: string, payload: unknown): void {
-    const frame = this.enc.encode(`event: ${label}\ndata: ${JSON.stringify(payload)}\n\n`);
+    this.write(`event: ${label}\ndata: ${JSON.stringify(payload)}\n\n`);
+  }
+
+  private write(text: string): void {
+    const frame = this.enc.encode(text);
     for (const stream of this.streams) {
       try {
         stream.enqueue(frame);
@@ -152,7 +168,7 @@ function closeTrackedHub(hub: Hub): void {
   if (index >= 0) hubs.splice(index, 1);
 }
 
-function startForwarder(upstream: string, historyLimit = 1000): {
+function startForwarder(upstream: string, historyLimit = 1000, extra: Partial<ForwarderOptions> = {}): {
   forwarder: Forwarder;
   dir: string;
   server: Bun.Server<undefined>;
@@ -166,6 +182,7 @@ function startForwarder(upstream: string, historyLimit = 1000): {
     version: "test",
     port: 0,
     historyLimit,
+    ...extra,
   });
   const server = trackServer(listen(forwarder, 0));
   forwarders.push(forwarder);
@@ -590,6 +607,102 @@ describe("forwarder uplink", () => {
       "script:c",
     ]);
   }, 40_000);
+});
+
+describe("forwarder boot hold", () => {
+  // Resolves to the response, or to "pending" if it has not answered in time.
+  async function settled<T>(p: Promise<T>, ms: number): Promise<T | "pending"> {
+    return Promise.race([p, Bun.sleep(ms).then(() => "pending" as const)]);
+  }
+
+  test("holds /state until the upstream replay ends, then serves the full board", async () => {
+    const upstream = trackFake(new FakeUpstream(0, { autoMarker: false }));
+    const { url } = startForwarder(upstream.url, 1000, { bootQuietMs: 5_000 });
+    await waitForConnection(url, true);
+
+    const state = getState(url);
+    upstream.pushSignal(wireEvent("script:a", { seq: 1 }));
+    upstream.pushSignal(wireEvent("script:b", { seq: 2 }));
+    expect(await settled(state, 200)).toBe("pending");
+
+    upstream.pushMarker();
+    const doc = await state;
+    expect(doc.sessions.map((e) => e.session_key).sort()).toEqual(["script:a", "script:b"]);
+  });
+
+  test("a stream opened during boot starts after the replay, not inside it", async () => {
+    const upstream = trackFake(new FakeUpstream(0, { autoMarker: false }));
+    const { url } = startForwarder(upstream.url, 1000, { bootQuietMs: 5_000 });
+    await waitForConnection(url, true);
+
+    const res = fetch(`${url}/stream?since=0`);
+    upstream.pushSignal(wireEvent("script:a", { seq: 1 }));
+    expect(await settled(res, 200)).toBe("pending");
+    upstream.pushMarker();
+
+    // A client syncs /state first, so it streams from the snapshot's seq and
+    // sees only frames newer than the replay.
+    const doc = await getState(url);
+    const since = Math.max(...doc.sessions.map((e) => e.seq ?? 0));
+    const live = await fetch(`${url}/stream?since=${since}`);
+    const reader = live.body!.getReader();
+    try {
+      const next = wireEvent("script:b", { seq: 2 });
+      upstream.pushSignal(next);
+      expect(await readFrames(reader, 1)).toEqual([{ event: "signal", data: next }]);
+    } finally {
+      await reader.cancel();
+      await (await res).body?.cancel();
+    }
+  });
+
+  test("an upstream without the marker is released by a quiet gap", async () => {
+    const upstream = trackFake(new FakeUpstream(0, { autoMarker: false }));
+    const { url } = startForwarder(upstream.url, 1000, { bootQuietMs: 100 });
+    upstream.pushSignal(wireEvent("script:a", { seq: 1 }));
+    const doc = await getState(url);
+    expect(doc.sessions).toBeArray();
+  });
+
+  test("a busy upstream without the marker is released by the cap", async () => {
+    const upstream = trackFake(new FakeUpstream(0, { autoMarker: false }));
+    const { url } = startForwarder(upstream.url, 1000, { bootQuietMs: 5_000, bootMaxWaitMs: 300 });
+    await waitForConnection(url, true);
+    const chatter = setInterval(() => upstream.pushComment(), 50);
+    try {
+      const started = Date.now();
+      await getState(url);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      clearInterval(chatter);
+    }
+  });
+
+  test("an unreachable upstream does not hold clients", async () => {
+    const port = await unusedPort();
+    const { url } = startForwarder(`http://127.0.0.1:${port}`, 1000, { bootMaxWaitMs: 30_000 });
+    const started = Date.now();
+    expect((await getState(url)).sessions).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  test("the first /state against a real hub already holds its whole log", async () => {
+    const hub = trackHub(new Hub(tempDir("sbhub-boot-"), "test", TOKEN, "0.0.0.0"));
+    const hubURL = `http://127.0.0.1:${listenerPort(trackServer(listen(hub, 0)))}`;
+    for (const key of ["script:a", "script:b", "script:c"]) {
+      const res = await fetch(`${hubURL}/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+        body: JSON.stringify(wireEvent(key)),
+      });
+      expect(res.status).toBe(200);
+    }
+    // A quiet gap longer than the test proves the marker, not the fallback,
+    // released the hold.
+    const { url } = startForwarder(hubURL, 1000, { bootQuietMs: 30_000 });
+    const doc = await getState(url);
+    expect(doc.sessions.map((e) => e.session_key).sort()).toEqual(["script:a", "script:b", "script:c"]);
+  });
 });
 
 describe("exchanges", () => {
