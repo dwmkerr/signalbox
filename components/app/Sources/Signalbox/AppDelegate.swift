@@ -674,6 +674,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { await self?.requestProcessCheck() }
             }
         )
+        palette?.onReconnect = { [weak self] in
+            guard let self else { return }
+            self.hubHealthMonitor.noteRestart()
+            await self.hubSupervisor?.restart()
+            self.restartStream()
+        }
         palette?.exchangeProvider = { [weak self] key, limit in
             await self?.fetchExchanges(sessionKey: key, limit: limit) ?? []
         }

@@ -92,11 +92,12 @@ private func append(
     case let .paragraph(spans):
         append(spans, style: style, paragraphStyle: paragraphStyle(style), to: result)
     case let .heading(_, spans):
-        let attributes: [NSAttributedString.Key: Any] = [
+        var attributes: [NSAttributedString.Key: Any] = [
             .font: style.boldFont,
             .foregroundColor: style.headingColor,
             .paragraphStyle: paragraphStyle(style, spacingBefore: style.paragraphSpacing),
         ]
+        applyEmphasis(.bold, to: &attributes)
         append(spans, style: style, baseAttributes: attributes, to: result)
     case let .bulletList(items):
         appendList(items, start: nil, style: style, to: result)
@@ -202,6 +203,7 @@ private func append(
         if let font = font(for: span.style, style: style) {
             attributes[.font] = font
         }
+        applyEmphasis(span.style, to: &attributes)
         if let link = span.link {
             attributes[.foregroundColor] = style.linkColor
             attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
@@ -214,6 +216,22 @@ private func append(
             attributes[.foregroundColor] = style.codeColor
         }
         result.append(NSAttributedString(string: span.text, attributes: attributes))
+    }
+}
+
+// Regular-only terminal fonts need synthetic emphasis while retaining their glyph metrics.
+private func applyEmphasis(_ spanStyle: SpanStyle, to attributes: inout [NSAttributedString.Key: Any]) {
+    if spanStyle.contains(.code) {
+        attributes.removeValue(forKey: .strokeWidth)
+        attributes.removeValue(forKey: .obliqueness)
+        return
+    }
+    guard let font = attributes[.font] as? NSFont else { return }
+    if spanStyle.contains(.bold), !font.fontDescriptor.symbolicTraits.contains(.bold) {
+        attributes[.strokeWidth] = -0.6
+    }
+    if spanStyle.contains(.italic), !font.fontDescriptor.symbolicTraits.contains(.italic) {
+        attributes[.obliqueness] = 0.15
     }
 }
 

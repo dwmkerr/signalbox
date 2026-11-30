@@ -115,11 +115,11 @@ private extension NSColor {
 // approved visual reference. Fixed (not dynamic) colors because the mock is
 // dark-only; the panel forces dark appearance to match.
 enum Theme {
-    static let panelBG = NSColor(hex: 0x1E1E21)
-    static let terminalBG = NSColor.black // preview pane: the terminal it quotes
+    static let panelBG = NSColor(hex: 0x202023)
+    static let terminalBG = NSColor(hex: 0x101012)
     static let panelBorder = NSColor(white: 1, alpha: 0.125) // #ffffff20
     static let hairline = NSColor(white: 1, alpha: 0.078) // #ffffff14
-    static let selection = NSColor(hex: 0x2C2C31)
+    static let selection = NSColor(hex: 0x303035)
     static let textMid = NSColor(hex: 0xB5B5BA) // brand, header verbs, glyph strokes
     static let textDim = NSColor(hex: 0x6E6E73) // breadcrumb, footer, action line
     static let title = NSColor(hex: 0xADADB2)
@@ -809,7 +809,12 @@ final class PaletteController: NSObject {
     // The ended result the user pressed return on, which is shown its resume
     // instructions rather than being resumed for them.
     private var resumeHintUuid: String?
-    private var keysLabel: NSTextField!
+    private var shortcutsButton: NSButton!
+    private var shortcutsPopover: NSView?
+    private var reconnectButton: NSButton!
+    private var reconnecting = false
+    /// Retry the local hub connection and refresh the board.
+    var onReconnect: (() async -> Void)?
     private var headerVerbs: NSStackView!
     private var panel: PalettePanel!
     private var tableView: NSTableView!
@@ -820,6 +825,7 @@ final class PaletteController: NSObject {
     private var listBorder: NSView!
     private var previewView: NSView!
     private var listWidthConstraint: NSLayoutConstraint!
+    private var listScrollTopConstraint: NSLayoutConstraint!
     private var termLabel: NSTextField!
     private var termScrollView: NSScrollView!
     // Working sessions redraw once a second, so tailing depends on a changed
@@ -867,14 +873,13 @@ final class PaletteController: NSObject {
     private static let spinGlyphs = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     private static let feedbackURL = URL(string: "https://github.com/dwmkerr/signalbox/issues/67")!
 
-    // Mock geometry: 960-wide panel, 46pt header, 34pt footer, 430pt list -
-    // reference values at 1.0×, multiplied by the current zoom.
-    private static var panelSize: NSSize { NSSize(width: s(960), height: s(460)) }
-    private static var headerHeight: CGFloat { s(46) }
-    private static var footerHeight: CGFloat { s(34) }
-    private static var listWidth: CGFloat { s(430) }
+    // Reference geometry from hub-jumplist.html, multiplied by the current zoom.
+    private static var panelSize: NSSize { NSSize(width: s(960), height: s(500)) }
+    private static var headerHeight: CGFloat { s(50) }
+    private static var footerHeight: CGFloat { s(30) }
+    private static var listWidth: CGFloat { s(365) }
     private static var cornerRadius: CGFloat { s(16) }
-    private static var rowHeight: CGFloat { s(47) }
+    private static var rowHeight: CGFloat { s(51) }
 
     init(
         monitor: HubHealthMonitor,
@@ -922,7 +927,6 @@ final class PaletteController: NSObject {
         resumeHintUuid = nil
         updateContentLayout()
         updateSearchChrome()
-        updateFooterHint()
         reload(preservingSelection: false)
         restorePosition()
         startTicking()
@@ -975,6 +979,7 @@ final class PaletteController: NSObject {
             self.mouseMonitor = nil
         }
         closeStatusPopover()
+        closeShortcuts()
         monitor.end("palette")
         cancelLabelEdit()
         stopTicking()
@@ -1278,19 +1283,6 @@ final class PaletteController: NSObject {
     // discarded there.
     private static let contentResultLimit = 50
 
-    private static let boardKeys =
-        "type to search  ·  ⌃j/⌃k move  ·  ⌃1-9 direct  ·  tab next unread  ·  ⌃p pin  ·  ⌃r rename  ·  ⌃x hide  ·  ⌃⌫ remove  ·  ↩ jump / F feedback  ·  esc clear/close"
-    private static let contentKeys =
-        "searching session contents  ·  ⌃j/⌃k move  ·  ↩ jump or show resume  ·  esc back to the board"
-
-    private func updateFooterHint() {
-        var hint = contentMode ? Self.contentKeys : Self.boardKeys
-        if let key = selectedBranchKey(), branchSessionKeys(key).count > 1 || rows[tableView.selectedRow].isTreeContext {
-            hint = hint.replacingOccurrences(of: "⌃x hide  ·  ⌃⌫ remove", with: "⌃x hide branch  ·  ⌃⌫ remove branch")
-        }
-        keysLabel?.stringValue = hint
-    }
-
     private func matchSummary(_ count: Int) -> String {
         "\(count) \(count == 1 ? "match" : "matches") in session contents"
     }
@@ -1313,7 +1305,7 @@ final class PaletteController: NSObject {
         }
 
         if contentMode {
-            headerVerbs.addArrangedSubview(label("Open"))
+            headerVerbs.addArrangedSubview(headerAction("Open"))
             headerVerbs.addArrangedSubview(Self.keycap("↩"))
             return
         }
@@ -1331,9 +1323,27 @@ final class PaletteController: NSObject {
             headerVerbs.addArrangedSubview(label("Remove branch"))
             headerVerbs.addArrangedSubview(Self.keycap("⌃⌫"))
         } else {
-            headerVerbs.addArrangedSubview(label("Jump"))
+            headerVerbs.addArrangedSubview(headerAction("Jump"))
             headerVerbs.addArrangedSubview(Self.keycap("↩"))
         }
+    }
+
+    private func headerAction(_ title: String) -> NSButton {
+        let button = NSButton(title: title, target: self, action: #selector(jumpFromHeader))
+        button.isBordered = false
+        button.font = .systemFont(ofSize: s(12))
+        button.contentTintColor = Theme.textMid
+        button.setAccessibilityIdentifier("palette-jump")
+        button.isEnabled = contentMode ? !contentResults.isEmpty : selectedKey() != nil
+        if rows.indices.contains(tableView.selectedRow), !contentMode {
+            let row = rows[tableView.selectedRow]
+            button.toolTip = row.parentLocation ?? row.location
+        }
+        return button
+    }
+
+    @objc private func jumpFromHeader() {
+        if contentMode { activateContentResult(tableView.selectedRow) } else { jumpSelected() }
     }
 
     private func updateEmptyState() {
@@ -1369,6 +1379,8 @@ final class PaletteController: NSObject {
         listWidthConstraint.constant = contentMode ? Self.panelSize.width : Self.listWidth
         previewView.isHidden = contentMode
         listBorder.isHidden = contentMode
+        listHeading.isHidden = !contentMode
+        listScrollTopConstraint.constant = s(contentMode ? 44 : 10)
         listHeading.attributedStringValue = NSAttributedString(
             string: contentMode ? "SESSION CONTENTS" : "SESSIONS",
             attributes: [
@@ -1418,14 +1430,12 @@ final class PaletteController: NSObject {
         tableView.reloadData()
         updateEmptyState()
         if !contentResults.isEmpty { select(0) }
-        updateFooterHint()
     }
 
     private func exitContentMode(reload: Bool = true) {
         contentMode = false
         resumeHintUuid = nil
         updateContentLayout()
-        updateFooterHint()
         guard reload else { return }
         rows = composeRows()
         tableView.reloadData()
@@ -1521,6 +1531,10 @@ final class PaletteController: NSObject {
             NSLog("Signalbox: Return received (palette window: %d, editing label: %d)", event.window === panel, labelEditingKey != nil)
         }
         guard event.window === panel else { return event }
+        if event.keyCode == 53, shortcutsPopover != nil {
+            closeShortcuts()
+            return nil
+        }
         // While the label editor is up its field delegate owns ↩/esc; the
         // list must not react underneath the rename.
         guard labelEditingKey == nil else { return event }
@@ -1528,6 +1542,10 @@ final class PaletteController: NSObject {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let commandReturn = (event.keyCode == 36 || event.keyCode == 76)
             && flags.contains(.command) && !flags.contains(.control) && !flags.contains(.option)
+        if query.isEmpty, event.characters == "?", !flags.contains(.command), !flags.contains(.control), !flags.contains(.option) {
+            toggleShortcuts()
+            return nil
+        }
         if commandReturn {
             if !contentMode { enterContentMode() }
             return nil
@@ -1570,7 +1588,7 @@ final class PaletteController: NSObject {
         default: break
         }
         // Bare-⌘ commands: ⌘, settings (the macOS convention, mirroring the
-        // footer cog) and ⌘+/⌘−/⌘0 zoom. ⌃/⌥ combinations fall through so
+        // shortcuts popover) and ⌘+/⌘−/⌘0 zoom. ⌃/⌥ combinations fall through so
         // they cannot shadow other bindings.
         if event.modifierFlags.contains(.command),
            !event.modifierFlags.contains(.control),
@@ -1612,7 +1630,13 @@ final class PaletteController: NSObject {
     }
 
     private func handleMonitoredMouseDown(_ event: NSEvent) {
-        guard statusPopoverOpen, event.window === panel else { return }
+        guard event.window === panel else { return }
+        if let shortcutsPopover {
+            let inButton = shortcutsButton.bounds.contains(shortcutsButton.convert(event.locationInWindow, from: nil))
+            let inPopover = shortcutsPopover.bounds.contains(shortcutsPopover.convert(event.locationInWindow, from: nil))
+            if !inButton && !inPopover { closeShortcuts() }
+        }
+        guard statusPopoverOpen else { return }
         let inLight = statusLightButton.bounds.contains(
             statusLightButton.convert(event.locationInWindow, from: nil)
         )
@@ -1801,6 +1825,7 @@ final class PaletteController: NSObject {
             self.mouseMonitor = nil
         }
         closeStatusPopover()
+        closeShortcuts()
         if wasVisible { monitor.end("palette") }
         stopTicking()
         labelEditingKey = nil
@@ -1968,7 +1993,7 @@ final class PaletteController: NSObject {
     private func buildLabelBar() -> NSView {
         let bar = NSView()
         bar.wantsLayer = true
-        // Opaque over the footer keys so the two never read as one line.
+        // Opaque so the connection status does not show through the editor.
         bar.layer?.backgroundColor = Theme.panelBG.cgColor
         bar.isHidden = true
 
@@ -2035,6 +2060,18 @@ final class PaletteController: NSObject {
         verbs.spacing = s(10)
         verbs.alignment = .centerY
 
+        let shortcuts = NSButton(title: "?", target: self, action: #selector(toggleShortcuts))
+        shortcuts.isBordered = false
+        shortcuts.font = .monospacedSystemFont(ofSize: s(11), weight: .regular)
+        shortcuts.contentTintColor = Theme.keycapText
+        shortcuts.wantsLayer = true
+        shortcuts.layer?.backgroundColor = Theme.keycapBG.withAlphaComponent(0.5).cgColor
+        shortcuts.layer?.cornerRadius = s(4)
+        shortcuts.toolTip = "Keyboard shortcuts (?)"
+        shortcuts.setAccessibilityLabel("Keyboard shortcuts")
+        shortcuts.setAccessibilityIdentifier("palette-shortcuts")
+        self.shortcutsButton = shortcuts
+
         // The search bar: always focused, type-to-filter (Raycast model).
         let search = NSTextField(string: "")
         search.font = .systemFont(ofSize: s(13))
@@ -2050,9 +2087,10 @@ final class PaletteController: NSObject {
             ]
         )
         search.delegate = self
+        search.setAccessibilityIdentifier("palette-search")
 
         let border = Self.hairlineView()
-        for view in [brand, search, verbs, border] {
+        for view in [brand, search, verbs, shortcuts, border] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -2062,7 +2100,11 @@ final class PaletteController: NSObject {
             search.leadingAnchor.constraint(equalTo: brand.trailingAnchor, constant: s(16)),
             search.trailingAnchor.constraint(equalTo: verbs.leadingAnchor, constant: -s(16)),
             search.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            verbs.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -s(20)),
+            verbs.trailingAnchor.constraint(equalTo: shortcuts.leadingAnchor, constant: -s(16)),
+            shortcuts.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -s(20)),
+            shortcuts.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            shortcuts.widthAnchor.constraint(equalToConstant: s(22)),
+            shortcuts.heightAnchor.constraint(equalToConstant: s(22)),
             verbs.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             border.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             border.trailingAnchor.constraint(equalTo: header.trailingAnchor),
@@ -2076,18 +2118,6 @@ final class PaletteController: NSObject {
 
     private func buildFooter() -> NSView {
         let footer = NSView()
-        let label = NSTextField(
-            labelWithString:
-                "type to search  ·  ⌃j/⌃k move  ·  ⌃1-9 direct  ·  tab next unread  ·  ⌃p pin  ·  ⌃r rename  ·  ⌃x hide  ·  ⌃⌫ remove  ·  ↩ jump / F feedback  ·  esc clear/close"
-        )
-        label.font = .systemFont(ofSize: s(10.5))
-        label.textColor = Theme.textDim
-        label.alignment = .center
-        label.lineBreakMode = .byTruncatingTail
-        label.maximumNumberOfLines = 1
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        keysLabel = label
-
         let light = PaletteStatusButton()
         light.isBordered = false
         light.title = ""
@@ -2122,42 +2152,120 @@ final class PaletteController: NSObject {
             light.heightAnchor.constraint(equalToConstant: s(22)),
         ])
 
-        // Settings cog, bottom-right - the launcher convention (Raycast). Opens
-        // the Settings window and closes the palette.
-        let gear = NSButton()
-        gear.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: s(13), weight: .regular))
-        gear.imagePosition = .imageOnly
-        gear.isBordered = false
-        gear.contentTintColor = Theme.textDim
-        gear.target = self
-        gear.action = #selector(settingsClicked)
-        gear.toolTip = "Settings (⌘,)"
-
+        let reconnect = NSButton(title: "Reconnect", target: self, action: #selector(reconnectClicked))
+        reconnect.isBordered = false
+        reconnect.font = .systemFont(ofSize: s(10.5))
+        reconnect.contentTintColor = Theme.accent
+        reconnect.setAccessibilityIdentifier("hub-reconnect")
         let border = Self.hairlineView()
-        for view in [light, label, gear, border] {
+        for view in [light, reconnect, border] {
             view.translatesAutoresizingMaskIntoConstraints = false
             footer.addSubview(view)
         }
-        // The hover target begins before the visible content, putting its dot
-        // at 16pt while preserving the mock's six-point click padding.
         NSLayoutConstraint.activate([
             light.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: s(10)),
             light.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            label.centerXAnchor.constraint(equalTo: footer.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: light.trailingAnchor, constant: s(8)),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: gear.leadingAnchor, constant: -s(8)),
-            gear.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -s(16)),
-            gear.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            reconnect.leadingAnchor.constraint(equalTo: light.trailingAnchor, constant: s(6)),
+            reconnect.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            reconnect.trailingAnchor.constraint(lessThanOrEqualTo: footer.trailingAnchor, constant: -s(16)),
             border.leadingAnchor.constraint(equalTo: footer.leadingAnchor),
             border.trailingAnchor.constraint(equalTo: footer.trailingAnchor),
             border.topAnchor.constraint(equalTo: footer.topAnchor),
         ])
+        self.reconnectButton = reconnect
         self.statusLightButton = light
         self.statusLightDot = dot
         self.statusLightLabel = lightLabel
         return footer
+    }
+
+    @objc private func reconnectClicked() {
+        guard !reconnecting else { return }
+        reconnecting = true
+        applyHubStatus()
+        Task { [weak self] in
+            guard let self else { return }
+            await self.onReconnect?()
+            await self.monitor.refreshNow()
+            self.reconnecting = false
+            self.applyHubStatus()
+        }
+    }
+
+    @objc private func closeShortcuts() {
+        shortcutsPopover?.removeFromSuperview()
+        shortcutsPopover = nil
+    }
+
+    @objc private func toggleShortcuts() {
+        if shortcutsPopover != nil { closeShortcuts(); return }
+        closeStatusPopover()
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = s(7)
+        let title = NSTextField(labelWithString: "Keyboard shortcuts")
+        title.font = .systemFont(ofSize: s(12), weight: .semibold)
+        let close = NSButton(title: "×", target: self, action: #selector(closeShortcuts))
+        close.isBordered = false
+        close.setAccessibilityLabel("Close keyboard shortcuts")
+        let heading = NSStackView(views: [title, NSView(), close])
+        stack.addArrangedSubview(heading)
+        let bindings = [
+            ("Move between sessions", "↑ ↓ / ⌃K ⌃J"),
+            ("Expand / collapse a branch", "→ / ←"),
+            ("Next unread session", "Tab"),
+            ("Jump to session 1-9", "⌃1-9"),
+            ("Jump / show resume", "↩"),
+            ("Search session contents", "⌘↩"),
+            ("Pin / unpin", "⌃P"),
+            ("Rename", "⌃R"),
+            ("Hide / remove a branch", "⌃X / ⌃⌫"),
+            ("Zoom in / out / reset", "⌘+ / ⌘− / ⌘0"),
+            ("Back to search / close", "Esc"),
+        ]
+        for (description, keys) in bindings {
+            let label = NSTextField(labelWithString: description)
+            label.font = .systemFont(ofSize: s(11))
+            label.textColor = .secondaryLabelColor
+            let row = NSStackView(views: [label, NSView(), Self.keycap(keys, fontSize: 10)])
+            row.alignment = .centerY
+            stack.addArrangedSubview(row)
+        }
+        let settings = NSButton(title: "Settings…  ⌘,", target: self, action: #selector(settingsClicked))
+        settings.isBordered = false
+        settings.contentTintColor = Theme.accent
+        settings.font = .systemFont(ofSize: s(11))
+        stack.addArrangedSubview(settings)
+        // Keep focus in the panel; a separate popover window would dismiss it on resign-key.
+        let card = NSView()
+        card.wantsLayer = true
+        card.layer?.backgroundColor = NSColor(hex: 0x2E2E33).cgColor
+        card.layer?.borderColor = Theme.panelBorder.cgColor
+        card.layer?.borderWidth = 1
+        card.layer?.cornerRadius = s(9)
+        card.layer?.shadowColor = NSColor.black.cgColor
+        card.layer?.shadowOpacity = 0.6
+        card.layer?.shadowRadius = s(17)
+        card.layer?.shadowOffset = NSSize(width: 0, height: -s(8))
+        card.setAccessibilityIdentifier("palette-shortcuts-card")
+        card.translatesAutoresizingMaskIntoConstraints = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        panel.contentView?.addSubview(card)
+        for row in stack.arrangedSubviews.dropLast() {
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            stack.widthAnchor.constraint(equalToConstant: s(330)),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: s(14)),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -s(14)),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: s(12)),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -s(12)),
+            card.topAnchor.constraint(equalTo: shortcutsButton.bottomAnchor, constant: s(8)),
+            card.trailingAnchor.constraint(equalTo: shortcutsButton.trailingAnchor),
+        ])
+        shortcutsPopover = card
     }
 
     @objc private func settingsClicked() {
@@ -2166,6 +2274,7 @@ final class PaletteController: NSObject {
     }
 
     @objc private func statusLightClicked() {
+        closeShortcuts()
         statusPopoverOpen.toggle()
         statusLightButton.isOpen = statusPopoverOpen
         statusPopover.isHidden = !statusPopoverOpen
@@ -2268,7 +2377,13 @@ final class PaletteController: NSObject {
         case .starting: dotColor = Theme.age
         }
         statusLightDot.layer?.backgroundColor = dotColor.cgColor
-        statusLightLabel.stringValue = status.lightText
+        let disconnected = monitor.health == nil || monitor.health?.upstream?.connected == false
+        statusLightLabel.stringValue = reconnecting ? "Reconnecting…"
+            : disconnected ? (monitor.health == nil && monitor.isStarting ? "Connecting…" : "Hub disconnected")
+            : status.condition == .healthy ? "Connected" : status.lightText
+        statusLightButton.setAccessibilityLabel(statusLightLabel.stringValue + ". Hub status")
+        reconnectButton.isHidden = !disconnected
+        reconnectButton.isEnabled = !reconnecting
         statusLightLabel.textColor = status.condition == .warning
             ? .systemOrange
             : Theme.textDim
@@ -2339,9 +2454,10 @@ final class PaletteController: NSObject {
     private func buildBody() -> NSView {
         let body = NSView()
 
-        // LEFT: session list under a "SESSIONS" heading, mock metrics.
+        // Contents results retain a heading; the board gives that space to sessions.
         let list = NSView()
         let heading = NSTextField(labelWithString: "SESSIONS")
+        heading.isHidden = true
         heading.font = .systemFont(ofSize: s(10), weight: .semibold)
         heading.textColor = Theme.textDim
         heading.attributedStringValue = NSAttributedString(string: "SESSIONS", attributes: [
@@ -2407,13 +2523,14 @@ final class PaletteController: NSObject {
             view.translatesAutoresizingMaskIntoConstraints = false
             list.addSubview(view)
         }
+        listScrollTopConstraint = scroll.topAnchor.constraint(equalTo: list.topAnchor, constant: s(10))
         NSLayoutConstraint.activate([
             heading.topAnchor.constraint(equalTo: list.topAnchor, constant: s(20)),
             heading.leadingAnchor.constraint(equalTo: list.leadingAnchor, constant: s(24)),
             contentsSummary.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
             contentsSummary.trailingAnchor.constraint(equalTo: list.trailingAnchor, constant: -s(24)),
             contentsSummary.leadingAnchor.constraint(greaterThanOrEqualTo: heading.trailingAnchor, constant: s(12)),
-            scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: s(8)),
+            listScrollTopConstraint,
             scroll.leadingAnchor.constraint(equalTo: list.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: list.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: list.bottomAnchor, constant: -s(12)),
@@ -2427,13 +2544,12 @@ final class PaletteController: NSObject {
             listBorder.widthAnchor.constraint(equalToConstant: 1),
         ])
 
-        // The right pane shows recent exchanges with terminal styling. The
-        // action line carries the location, so the pane has no separate title.
-        // Its black background visually connects it to the terminal session.
+        // Recent exchanges keep terminal styling. Jump destinations live in the
+        // header tooltip; only an actionable failure occupies the bottom row.
         let preview = NSView()
         preview.wantsLayer = true
         preview.layer?.backgroundColor = Theme.terminalBG.cgColor
-        let term = NSTextField(wrappingLabelWithString: "")
+        let term = TerminalPreviewTextField(wrappingLabelWithString: "")
         // Making the field selectable lets users copy preview text and activate
         // rendered links.
         term.isSelectable = true
@@ -2544,7 +2660,6 @@ final class PaletteController: NSObject {
 
     private func renderPreview(now: Date = Date()) {
         guard !contentMode else { return }
-        updateFooterHint()
         updateSearchChrome()
         let index = tableView.selectedRow
         guard rows.indices.contains(index) else {
@@ -2559,7 +2674,7 @@ final class PaletteController: NSObject {
         if unsupportedJumpKey != row.sessionKey || row.jumpable || row.jumpSessionKey != nil || row.infoOnly {
             unsupportedJumpKey = nil
         }
-        actionRow.isHidden = row.infoOnly || row.isTreeContext
+        actionRow.isHidden = unsupportedJumpKey != row.sessionKey
 
         let key = row.sessionKey
         let history = exchangeCache[key] ?? []
@@ -2579,8 +2694,8 @@ final class PaletteController: NSObject {
         let exchanges = history.isEmpty
             ? [Exchange(prompt: row.isTreeContext ? nil : row.detail, reply: row.isTreeContext ? "This parent is unavailable or hidden. Expand it to inspect its children. ⌃X hides this branch; ⌃⌫ removes it." : row.reply, ts: "", cropped: row.cropped, seq: 0)]
             : Array(history.suffix(3))
-        let mono = NSFont.monospacedSystemFont(ofSize: s(11.5), weight: .regular)
-        let boldMono = NSFont.monospacedSystemFont(ofSize: s(11.5), weight: .bold)
+        let mono = NSFont(name: "Monaco", size: s(12)) ?? NSFont.monospacedSystemFont(ofSize: s(12), weight: .regular)
+        let boldMono = NSFontManager.shared.convert(mono, toHaveTrait: .boldFontMask)
         let italicMono = NSFontManager.shared.convert(mono, toHaveTrait: .italicFontMask)
         let promptTerminalStyle = TerminalStyle(
             font: mono,
@@ -2591,8 +2706,8 @@ final class PaletteController: NSObject {
             headingColor: Theme.replyText,
             linkColor: Theme.accent,
             markerColor: Theme.caret,
-            lineHeight: s(20),
-            paragraphSpacing: s(12),
+            lineHeight: s(17),
+            paragraphSpacing: s(6),
             indent: s(16)
         )
         let replyTerminalStyle = TerminalStyle(
@@ -2604,8 +2719,8 @@ final class PaletteController: NSObject {
             headingColor: Theme.replyText,
             linkColor: Theme.accent,
             markerColor: Theme.caret,
-            lineHeight: s(20),
-            paragraphSpacing: s(12),
+            lineHeight: s(17),
+            paragraphSpacing: s(6),
             indent: s(16)
         )
         let text = NSMutableAttributedString()
@@ -2622,7 +2737,10 @@ final class PaletteController: NSObject {
         for (exchangeIndex, exchange) in exchanges.enumerated() {
             let newest = exchangeIndex == exchanges.count - 1
             if exchangeIndex > 0 {
-                text.append(NSAttributedString(string: "\n"))
+                let separator = NSMutableParagraphStyle()
+                separator.minimumLineHeight = s(17)
+                separator.maximumLineHeight = s(17)
+                text.append(NSAttributedString(string: "\n\n", attributes: [.font: mono, .paragraphStyle: separator]))
             }
 
             var promptStyle = promptTerminalStyle
@@ -2633,9 +2751,9 @@ final class PaletteController: NSObject {
             let prompt = (exchange.prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !prompt.isEmpty {
                 let paragraph = NSMutableParagraphStyle()
-                paragraph.minimumLineHeight = s(20)
-                paragraph.maximumLineHeight = s(20)
-                paragraph.paragraphSpacing = s(12)
+                paragraph.minimumLineHeight = s(17)
+                paragraph.maximumLineHeight = s(17)
+                paragraph.paragraphSpacing = s(6)
                 paragraph.lineBreakMode = .byWordWrapping
                 text.append(NSAttributedString(string: "❯ ", attributes: [
                     .font: mono, .foregroundColor: Theme.caret, .paragraphStyle: paragraph,
@@ -2649,8 +2767,9 @@ final class PaletteController: NSObject {
             // The prefix owns the first paragraph so wrapped lines align with
             // the reply body while markdown keeps its own block indentation.
             let bodyParagraph = NSMutableParagraphStyle()
-            bodyParagraph.minimumLineHeight = s(20)
-            bodyParagraph.maximumLineHeight = s(20)
+            bodyParagraph.minimumLineHeight = s(17)
+            bodyParagraph.maximumLineHeight = s(17)
+            bodyParagraph.paragraphSpacing = s(6)
             bodyParagraph.lineBreakMode = .byWordWrapping
             bodyParagraph.headIndent = s(16)
             bodyParagraph.tabStops = [NSTextTab(textAlignment: .left, location: s(16))]
@@ -2699,24 +2818,7 @@ final class PaletteController: NSObject {
         termLabel.attributedStringValue = text
         tailPreviewIfNeeded(for: key)
 
-        // Action line: "↩ <where>", plus the ask marker in amber - the same
-        // temperature as the row's mark.
-        let actionText = unsupportedJumpKey == row.sessionKey
-            ? "Jump not supported for this session yet (plain terminal). Press F to send feedback."
-            : (row.parentLocation ?? row.location)
-        let action = NSMutableAttributedString(string: actionText, attributes: [
-            .font: NSFont.systemFont(ofSize: s(11)), .foregroundColor: Theme.textDim,
-        ])
-        if row.isAsking && unsupportedJumpKey == nil {
-            action.append(NSAttributedString(string: " · ", attributes: [
-                .font: NSFont.systemFont(ofSize: s(11)), .foregroundColor: Theme.textDim,
-            ]))
-            action.append(NSAttributedString(string: "needs your input", attributes: [
-                .font: NSFont.systemFont(ofSize: s(11), weight: .semibold),
-                .foregroundColor: Theme.attention,
-            ]))
-        }
-        actionLabel.attributedStringValue = action
+        actionLabel.stringValue = "Jump not supported for this session yet (plain terminal). Press F to send feedback."
     }
 
     // Board filtering also makes the reason for a match visible in the normal
@@ -3066,10 +3168,20 @@ extension PaletteController: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
+/// Terminal fonts keep their regular weight without AppKit's extra font smoothing.
+private final class TerminalPreviewTextField: NSTextField {
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { super.draw(dirtyRect); return }
+        context.saveGState()
+        context.setAllowsFontSmoothing(false)
+        context.setShouldSmoothFonts(false)
+        super.draw(dirtyRect)
+        context.restoreGState()
+    }
+}
+
 // MARK: - Session cell
 
-// Layout per the mock row: [mark 14][glyph 22][title + breadcrumb][pill/age],
-// 10pt gaps, inside a 10pt row margin + 10pt padding.
 /// Terminal glyph with a drawn slash overlay, matching the disconnected mark
 /// used by VS Code without depending on a terminal.slash SF Symbol variant.
 private final class StoppedProcessIconView: NSImageView {
@@ -3089,10 +3201,8 @@ private final class StoppedProcessIconView: NSImageView {
 }
 
 private final class SessionCellView: NSTableCellView {
-    // The activity mark used to occupy the first slot; with it gone the glyph
-    // takes the content start, or the row reads as indented by an empty column.
-    private static var glyphCenterX: CGFloat { s(31) } // 20 content start + 22/2
-    private static var textLeading: CGFloat { s(52) } // 20 + 22 + 10
+    private static var glyphCenterX: CGFloat { s(28) }
+    private static var textLeading: CGFloat { s(44) }
 
     private let row: PaletteRow
     private let toggle: () -> Void
@@ -3114,8 +3224,7 @@ private final class SessionCellView: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    // Selection turns the title white (mock: .row.sel .t) - marks, pill and
-    // age keep their colors on the #2C2C31 selection pill.
+    // Selection turns the title white (mock: .row.sel .t); status and age retain their colors.
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet { applyColors() }
     }
@@ -3146,10 +3255,11 @@ private final class SessionCellView: NSTableCellView {
             ])
         }
         let glyph = AgentGlyphView(agent: row.agent)
+        glyph.alphaValue = 0.7
         glyph.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glyph)
 
-        titleLabel.font = .systemFont(ofSize: s(13), weight: row.isUnread ? .bold : .regular)
+        titleLabel.font = .systemFont(ofSize: s(13), weight: row.isUnread ? .semibold : .regular)
         titleLabel.stringValue = row.name
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.maximumNumberOfLines = 1
@@ -3160,29 +3270,23 @@ private final class SessionCellView: NSTableCellView {
         titleRow.orientation = .horizontal
         titleRow.alignment = .centerY
         titleRow.spacing = s(6)
-        if row.mark == .working {
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.isIndeterminate = true
-            spinner.startAnimation(nil)
-            NSLayoutConstraint.activate([
-                spinner.widthAnchor.constraint(equalToConstant: s(11)),
-                spinner.heightAnchor.constraint(equalToConstant: s(11)),
-            ])
-            titleRow.addArrangedSubview(spinner)
-        }
         titleRow.addArrangedSubview(titleLabel)
-        if row.hasChildren && !row.treeExpanded {
-            let summary = row.childAttention > 0 ? "\(row.childAttention) needs you"
-                : row.childWorking > 0 ? "\(row.childWorking) working"
-                : row.childUnread > 0 ? "\(row.childUnread) unread" : ""
-            if !summary.isEmpty {
-                let label = NSTextField(labelWithString: summary)
-                label.font = .systemFont(ofSize: s(9.5))
-                label.textColor = row.childAttention > 0 ? Theme.attention : Theme.age
-                label.setContentCompressionResistancePriority(.required, for: .horizontal)
-                titleRow.addArrangedSubview(label)
-            }
+        let collapsed = row.hasChildren && !row.treeExpanded
+        let attention = (row.needsCheck && (row.isAsking || row.mark == .failed) ? 1 : 0)
+            + (collapsed ? row.childAttention : 0)
+        let unread = (row.needsCheck ? 1 : 0) + (collapsed ? row.childUnread : 0)
+        if attention > 0 {
+            let label = NSTextField(labelWithString: attention == 1 ? "Needs you" : "\(attention) need you")
+            label.font = .systemFont(ofSize: s(9.5), weight: .medium)
+            label.textColor = Theme.attention
+            label.toolTip = "Sessions needing input or an error to review, including collapsed children"
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            titleRow.addArrangedSubview(label)
+        } else if unread > 0 {
+            let badge = tagPill(String(unread), color: Theme.age)
+            badge.toolTip = "\(unread) unread sessions, including collapsed children"
+            badge.setAccessibilityLabel("\(unread) unread")
+            titleRow.addArrangedSubview(badge)
         }
         for tag in row.tags.prefix(3) {
             titleRow.addArrangedSubview(tagPill(tag))
@@ -3190,13 +3294,12 @@ private final class SessionCellView: NSTableCellView {
         titleRow.translatesAutoresizingMaskIntoConstraints = false
         addSubview(titleRow)
 
-        ageLabel.font = .monospacedDigitSystemFont(ofSize: s(11), weight: .semibold)
+        ageLabel.font = .monospacedDigitSystemFont(ofSize: s(10), weight: .regular)
         ageLabel.textColor = Theme.age
         ageLabel.stringValue = row.isTreeContext ? "" : ageString(from: row.ageStart)
         ageLabel.alignment = .right
 
-        // No "?" pill: the amber mark alone carries the ask (amber scheme). A
-        // pinned row gets a quiet pin just left of the age.
+        // Activity stays separate from the single attention or unread badge.
         let right = NSStackView()
         right.orientation = .horizontal
         right.alignment = .centerY
@@ -3221,12 +3324,19 @@ private final class SessionCellView: NSTableCellView {
             stopped.contentTintColor = Theme.textDim
             right.addArrangedSubview(stopped)
         }
+        if row.mark == .working || (collapsed && row.childWorking > 0) {
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.isIndeterminate = true
+            spinner.startAnimation(nil)
+            spinner.toolTip = row.mark == .working ? "Working" : "\(row.childWorking) child sessions working"
+            NSLayoutConstraint.activate([
+                spinner.widthAnchor.constraint(equalToConstant: s(10)),
+                spinner.heightAnchor.constraint(equalToConstant: s(10)),
+            ])
+            right.addArrangedSubview(spinner)
+        }
         right.addArrangedSubview(ageLabel)
-        // Whether this row wants you, where a badge belongs. Working has none:
-        // a spinner is an activity, not a notification, and one dot meaning
-        // both would mean neither. The view is always added so the age column
-        // does not shift as rows are read.
-        right.addArrangedSubview(makeAttentionDot())
         right.translatesAutoresizingMaskIntoConstraints = false
         right.setContentHuggingPriority(.required, for: .horizontal)
         right.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -3235,8 +3345,8 @@ private final class SessionCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             glyph.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.glyphCenterX + indent),
             glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-            glyph.widthAnchor.constraint(equalToConstant: s(22)),
-            glyph.heightAnchor.constraint(equalToConstant: s(20)),
+            glyph.widthAnchor.constraint(equalToConstant: s(16)),
+            glyph.heightAnchor.constraint(equalToConstant: s(16)),
             titleRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.textLeading + indent),
             right.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -s(20)),
             right.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -3245,12 +3355,7 @@ private final class SessionCellView: NSTableCellView {
 
         let prompt = (row.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let reply = (row.reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        // While working the line is built by hand below, so this only has to be
-        // non-empty for the layout branch that decides whether there is a
-        // subtext line at all.
-        let detail = row.mark == .working
-            ? "Working\u{2026}"
-            : (reply.isEmpty ? prompt : reply)
+        let detail = row.mark == .working ? prompt : (reply.isEmpty ? prompt : reply)
         if detail.isEmpty {
             titleRow.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
         } else {
@@ -3259,9 +3364,9 @@ private final class SessionCellView: NSTableCellView {
                 font: font,
                 boldFont: .systemFont(ofSize: s(10.5), weight: .bold),
                 italicFont: NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask),
-                textColor: Theme.textDim,
+                textColor: NSColor(hex: 0x97979E),
                 codeColor: Theme.codeText,
-                headingColor: Theme.textDim,
+                headingColor: NSColor(hex: 0x97979E),
                 linkColor: Theme.accent,
                 markerColor: Theme.textDim,
                 lineHeight: s(13),
@@ -3269,28 +3374,10 @@ private final class SessionCellView: NSTableCellView {
                 indent: 0
             )
             let breadcrumb = NSTextField(labelWithString: "")
-            if row.mark == .working {
-                let line = NSMutableAttributedString(string: "", attributes: [:])
-                line.append(NSAttributedString(string: "Working\u{2026}", attributes: [
-                    .font: font, .foregroundColor: Theme.ring,
-                ]))
-                if !prompt.isEmpty {
-                    line.append(NSAttributedString(string: "  ", attributes: [.font: font]))
-                    // Italic because this is the user's own words quoted back,
-                    // not the agent speaking - the same line shows a reply when
-                    // the turn is done, and the two must not look alike.
-                    line.append(NSAttributedString(string: prompt, attributes: [
-                        .font: breadcrumbStyle.italicFont, .foregroundColor: Theme.textDim,
-                    ]))
-                }
-                breadcrumb.attributedStringValue = line
-            } else {
-                let spans = previewLine(detail, cropped: row.cropped)
-                // Whitespace collapse includes newlines, so explicit breaks never reach AppKit.
-                breadcrumb.attributedStringValue = render(spans: spans, style: breadcrumbStyle)
-            }
+            let spans = previewLine(detail, cropped: row.cropped)
+            breadcrumb.attributedStringValue = render(spans: spans, style: breadcrumbStyle)
             breadcrumb.font = font
-            breadcrumb.textColor = Theme.textDim
+            breadcrumb.textColor = NSColor(hex: 0x97979E)
             breadcrumb.lineBreakMode = .byTruncatingTail
             breadcrumb.maximumNumberOfLines = 1
             breadcrumb.translatesAutoresizingMaskIntoConstraints = false
@@ -3309,10 +3396,10 @@ private final class SessionCellView: NSTableCellView {
     // A tag is a filing aid, not a status: it gets the quietest treatment on
     // the row - lowercase, dim, no glow - so the mark and the title keep the
     // eye. Marks and ages own colour here; a coloured tag would read as state.
-    private func tagPill(_ tag: String) -> NSView {
+    private func tagPill(_ tag: String, color: NSColor = Theme.textDim) -> NSView {
         let label = NSTextField(labelWithString: tag.lowercased())
         label.font = .systemFont(ofSize: s(9.5), weight: .medium)
-        label.textColor = Theme.textDim
+        label.textColor = color
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -3334,30 +3421,6 @@ private final class SessionCellView: NSTableCellView {
         ])
         return pill
     }
-
-    // The leading mark is the activity: working, failed, or idle. Whether the
-    // row wants you is a different question with a different answer rate - it
-    // changes when you look, not when the agent acts - so it has its own slot
-    // on the trailing edge.
-    private func makeAttentionDot() -> NSView {
-        let dot = NSView()
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = s(4.25)
-        switch row.mark {
-        case .attention, .failed:
-            dot.layer?.backgroundColor = Theme.attention.cgColor
-        case .unread:
-            dot.layer?.backgroundColor = markColor(.unread).cgColor
-        case .working, .read:
-            dot.layer?.backgroundColor = NSColor.clear.cgColor
-        }
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: s(8.5)),
-            dot.heightAnchor.constraint(equalToConstant: s(8.5)),
-        ])
-        return dot
-    }
-
 
     private func applyColors() {
         let selected = backgroundStyle == .emphasized
