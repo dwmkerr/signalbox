@@ -9,7 +9,7 @@ import { logTo } from "./client";
 import * as ev from "./event";
 import type { Event } from "./event";
 import {
-  parseExchangeQuery, exchangesBody, isLoopbackHost, noStoreJSON,
+  parseExchangeQuery, exchangesBody, isLoopbackHost, noStoreJSON, replayedMarker, replayedMarkerLine,
   searchResultLimit, searchSweepBudgetMs, searchSweepIntervalMs,
 } from "./hub";
 import type { RequestHandler } from "./hub";
@@ -54,6 +54,12 @@ const postTimeoutMs = 10_000;
 // Events are small; a larger local POST is junk and should not consume memory
 // or disk merely because the forwarder trusts loopback callers.
 const maxBodyBytes = 1 << 20;
+// An upstream older than the `: replayed` marker never announces the end of
+// its replay; a quiet gap this long after connect is taken to mean it is done.
+const bootQuietMs = 1_000;
+// A slow or silent upstream must not hold local clients indefinitely: past
+// this the forwarder serves whatever it has, as it did before the boot gate.
+const bootMaxWaitMs = 10_000;
 
 type Subscriber = (e: Event) => void;
 type CommandSubscriber = (c: Command) => void;
@@ -69,6 +75,10 @@ export interface ForwarderOptions {
   searchEnabled?: boolean;
   /** Whether search is still enabled, asked once per sweep. See Hub. */
   searchEnabledNow?: () => boolean;
+  /** Quiet gap that ends the boot hold when the upstream sends no `: replayed` marker. Defaults to 1s. */
+  bootQuietMs?: number;
+  /** Longest the boot hold may delay `/state` and `/stream`. Defaults to 10s. */
+  bootMaxWaitMs?: number;
 }
 
 export class Forwarder implements RequestHandler {
@@ -94,6 +104,13 @@ export class Forwarder implements RequestHandler {
   private searchTimer: ReturnType<typeof setInterval> | null = null;
   private streamCleanups = new Set<() => void>();
   private failureLogged = false;
+  // Holds /state and /stream from start() until the first upstream replay has
+  // landed. Serving earlier hands clients an empty board and then relays the
+  // whole upstream backlog to them as if every old event were new.
+  private bootReady: Promise<void> = Promise.resolve();
+  private releaseBoot: (() => void) | null = null;
+  private bootQuietTimer: ReturnType<typeof setTimeout> | null = null;
+  private bootCapTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private opts: ForwarderOptions) {
     this.store = new Store(opts.historyLimit);
@@ -138,7 +155,9 @@ export class Forwarder implements RequestHandler {
     if (req.method === "POST" && url.pathname === "/command") return this.handleCommand(req);
     if (req.method === "GET" && url.pathname === "/state") {
       // Forwarder clients need the same horizon as hub clients; the uplink has nothing to add.
-      return Response.json({ sessions: this.store.list(), older_horizon_seconds: ev.OlderHorizonSeconds });
+      return this.bootReady.then(() =>
+        Response.json({ sessions: this.store.list(), older_horizon_seconds: ev.OlderHorizonSeconds })
+      );
     }
     if (req.method === "GET" && url.pathname === "/exchanges") {
       return this.handleExchanges(url);
@@ -186,6 +205,10 @@ export class Forwarder implements RequestHandler {
   start(): void {
     if (this.started || this.closed) return;
     this.started = true;
+    this.bootReady = new Promise((resolve) => {
+      this.releaseBoot = resolve;
+    });
+    this.bootCapTimer = setTimeout(() => this.markBooted(), this.opts.bootMaxWaitMs ?? bootMaxWaitMs);
     void this.runUplink();
     // Connect-time drains cover a dead link coming back; this timer covers the
     // case where the link is fine but one event POST failed.
@@ -197,6 +220,7 @@ export class Forwarder implements RequestHandler {
   close(): void {
     this.closed = true;
     this.connected = false;
+    this.markBooted();
     this.uplinkController?.abort();
     this.uplinkController = null;
     if (this.idleTimer) clearTimeout(this.idleTimer);
@@ -350,14 +374,16 @@ export class Forwarder implements RequestHandler {
     }
   }
 
-  private handleStream(req: Request, url: URL, server: Bun.Server<undefined>): Response {
+  private async handleStream(req: Request, url: URL, server: Bun.Server<undefined>): Promise<Response> {
     const sinceRaw = url.searchParams.get("since");
     let since = 0;
     if (sinceRaw) {
       since = parseInt(sinceRaw, 10);
       if (Number.isNaN(since)) return jsonError(400, "since must be an integer seq");
     }
+    // Disabled before the boot hold, which can outlast Bun's 10s idle timeout.
     server.timeout(req, 0);
+    await this.bootReady;
 
     const subs = this.subs;
     const cmdSubs = this.cmdSubs;
@@ -377,6 +403,7 @@ export class Forwarder implements RequestHandler {
           write(`event: signal\ndata: ${JSON.stringify(e)}\n\n`);
           last = e.seq ?? last;
         }
+        write(replayedMarker);
         const send: Subscriber = (e) => {
           if ((e.seq ?? 0) <= last) return;
           last = e.seq ?? last;
@@ -452,9 +479,13 @@ export class Forwarder implements RequestHandler {
         backoff = reconnectMinMs;
         this.kickDrain();
         this.resetIdleWatchdog(controller);
+        this.armBootQuiet();
         await this.consumeStream(res.body, controller);
         if (!this.closed) throw new Error("upstream stream ended");
       } catch (err) {
+        // An unreachable upstream will not replay soon; clients get the
+        // (empty) cache now and resync on the reconnect that follows.
+        this.markBooted();
         if (!this.closed) this.logFailure(err);
       } finally {
         this.connected = false;
@@ -478,12 +509,15 @@ export class Forwarder implements RequestHandler {
         const { done, value } = await reader.read();
         if (done) break;
         this.resetIdleWatchdog(controller);
+        this.armBootQuiet();
         buffered += decoder.decode(value, { stream: true });
         const lines = buffered.split("\n");
         buffered = lines.pop() ?? "";
         for (const raw of lines) {
           const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-          if (line.startsWith("event:")) {
+          if (line === replayedMarkerLine) {
+            this.markBooted();
+          } else if (line.startsWith("event:")) {
             label = line.slice("event:".length).trim();
           } else if (line.startsWith("data:")) {
             this.dispatchDownlink(label, line.slice("data:".length).trimStart());
@@ -494,6 +528,22 @@ export class Forwarder implements RequestHandler {
     } finally {
       reader.releaseLock();
     }
+  }
+
+  // Restarts the quiet-gap timer while the boot hold is still on.
+  private armBootQuiet(): void {
+    if (!this.releaseBoot) return;
+    if (this.bootQuietTimer) clearTimeout(this.bootQuietTimer);
+    this.bootQuietTimer = setTimeout(() => this.markBooted(), this.opts.bootQuietMs ?? bootQuietMs);
+  }
+
+  private markBooted(): void {
+    if (this.bootQuietTimer) clearTimeout(this.bootQuietTimer);
+    if (this.bootCapTimer) clearTimeout(this.bootCapTimer);
+    this.bootQuietTimer = null;
+    this.bootCapTimer = null;
+    this.releaseBoot?.();
+    this.releaseBoot = null;
   }
 
   private dispatchDownlink(label: string, payload: string): void {

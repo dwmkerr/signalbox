@@ -16,6 +16,15 @@ import { openIndex, type SearchIndex } from "./searchindex";
 import { loadSettings } from "./config";
 
 const heartbeatMs = 15_000;
+/**
+ * SSE comment written once a `/stream` response has sent its whole backlog.
+ * A forwarder waits for it before serving its own clients, so they get a full
+ * board instead of the backlog as live frames. Comments are ignored by SSE
+ * clients that do not look for it.
+ */
+export const replayedMarkerLine = ": replayed";
+/** {@link replayedMarkerLine} as a complete SSE block. */
+export const replayedMarker = `${replayedMarkerLine}\n\n`;
 export const searchSweepIntervalMs = 250;
 export const searchSweepBudgetMs = 10;
 export const searchResultLimit = 50;
@@ -625,6 +634,7 @@ export class Hub {
           write(`event: signal\ndata: ${JSON.stringify(e)}\n\n`);
           last = e.seq ?? last;
         }
+        write(replayedMarker);
         const send: Subscriber = (e) => {
           // Events published between snapshot and subscribe were already
           // replayed from the backlog.

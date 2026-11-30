@@ -68,6 +68,18 @@ async function openStream(hub: Hub, since: number) {
   return { reader: res.body!.getReader(), dec: new TextDecoder() };
 }
 
+// Reads the replay up to and including its `: replayed` marker, so a test's
+// next read sees only live frames.
+async function readReplay(reader: ReadableStreamDefaultReader<Uint8Array>, dec: TextDecoder): Promise<string> {
+  let text = "";
+  while (!text.includes(": replayed\n\n")) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`stream ended before the replay marker: ${text}`);
+    text += dec.decode(value, { stream: true });
+  }
+  return text;
+}
+
 async function getState(hub: Hub): Promise<{ sessions: Event[] }> {
   const req = new Request("http://127.0.0.1:8377/state", { headers: { Host: "127.0.0.1:8377" } });
   const res = (await hub.handle(req, fakeServer))!;
@@ -875,10 +887,11 @@ describe("stream", () => {
     const reader = res.body!.getReader();
     const dec = new TextDecoder();
 
-    // Replay: only seq 2 (b).
-    let text = dec.decode((await reader.read()).value);
+    // Replay: only seq 2 (b), then the marker a forwarder waits for.
+    let text = await readReplay(reader, dec);
     expect(text).toContain('"session_key":"b"');
     expect(text).not.toContain('"session_key":"a"');
+    expect(text.endsWith(": replayed\n\n")).toBe(true);
 
     // Live: a new event arrives on the open stream.
     await post(hub, wireEvent("c", ev.Done));
@@ -899,6 +912,7 @@ describe("commands", () => {
     await post(hub, wireEvent("claude:x", ev.Busy));
 
     const { reader, dec } = await openStream(hub, 99);
+    await readReplay(reader, dec);
     const res = await postCommand(hub, wireCommand("claude:x"));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, delivered: 1 });
@@ -917,6 +931,7 @@ describe("commands", () => {
     const { hub } = newHub();
     track(hub);
     const { reader, dec } = await openStream(hub, 1000);
+    await readReplay(reader, dec);
     await postCommand(hub, wireCommand("claude:x"));
     expect(dec.decode((await reader.read()).value)).toContain('"command":"jump"');
     await reader.cancel();
@@ -930,6 +945,7 @@ describe("commands", () => {
     const { hub } = newHub();
     track(hub);
     const { reader, dec } = await openStream(hub, 0);
+    await readReplay(reader, dec);
     await postCommand(hub, wireCommand("claude:x"));
     const frame = dec.decode((await reader.read()).value);
     const payload = JSON.parse(frame.split("data: ")[1]);
@@ -948,7 +964,7 @@ describe("commands", () => {
 
     // A client reconnecting from scratch replays the whole log: no jump in it.
     const { reader, dec } = await openStream(hub, 0);
-    const text = dec.decode((await reader.read()).value);
+    const text = await readReplay(reader, dec);
     expect(text).toContain('"event":"busy"');
     expect(text).not.toContain("jump");
     await reader.cancel();
