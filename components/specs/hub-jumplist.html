@@ -73,19 +73,15 @@
   .txt .d a { text-decoration:underline; }
   .right { text-align:right; flex-shrink:0; }
   .age { font-size:11px; font-weight:600; color:#98989D; }
-  .dot { width:8.5px; height:8.5px; border-radius:50%; background:#0A84FF; }
-  .dot.ask { background:#FF9F0A; }
   /* Holds the slot so the age column does not shift as rows are read. */
-  .dot.none { background:transparent; }
   .xmark { color:#FF453A; font-size:10px; line-height:1; font-weight:700; }
   .ring { width:8px; height:8px; border-radius:50%; border:1.4px solid rgba(152,152,157,.55); }
   .spin { width:11px; height:11px; border-radius:50%; border:1.7px solid rgba(152,152,157,.25);
           border-top-color:#98989D; animation:rot .9s linear infinite; }
   @keyframes rot { to { transform:rotate(360deg); } }
-  /* A pin ahead of the age marks a pinned row - age tier, not the dimmest
-     gray, so user-applied state never reads quieter than the age beside it. */
+  /* Pinned state stays brighter and larger than the adjacent age. */
   .pin { display:inline-flex; vertical-align:middle; margin-right:5px; }
-  .pin svg { fill:#98989D; }
+  .pin svg { fill:#ededed; width:14px; height:16px; }
   /* Quiet dividers keep collapsed sections from competing with the active list. */
   .hdiv { display:flex; align-items:center; gap:7px; margin:8px 10px 0; padding:9px 10px;
           border-top:1px solid #ffffff12; color:#6E6E73; font-size:11px; font-weight:600;
@@ -103,32 +99,34 @@
   .ctxmenu .mi { padding:6px 12px; border-radius:5px; cursor:pointer; }
   .ctxmenu .mi:hover { background:#3a3a40; }
   .ctxmenu .sep { height:1px; background:#ffffff14; margin:4px 6px; }
-  /* The preview is full black: a window into the terminal it quotes. */
+  /* Terminal typography keeps long replies compact and readable. */
   .preview { flex:1; padding:18px 22px; min-height:360px; background:#000;
              display:flex; flex-direction:column; }
   .term { flex:1; min-height:0; overflow-y:auto;
-          font-family:'SF Mono',ui-monospace,Menlo,monospace; font-size:11.5px; line-height:1.75; color:#C8C8CC; }
-  .term .turn { margin-bottom:12px; }
+          font-family:Monaco,'SF Mono',ui-monospace,Menlo,monospace; font-size:12px; font-weight:400; line-height:17px; color:#C8C8CC; -webkit-font-smoothing:antialiased; }
+  .term .turn { margin-bottom:17px; }
   .term .turn.older .you { color:#5A5A5F; }
   .term .turn.older .body-t { color:#8E8E93; }
   .term .turn.older .b { color:#5A5A5F; }
   .term .you { color:#98989D; white-space:pre-wrap; }
-  .term .you::before { content:"❯ "; color:#5A5A5F; }
-  .term .gap { height:12px; }
+  .term .you::before { content:"❯ "; color:#5A5A5F; float:left; white-space:pre; }
+  .term .gap { height:6px; }
   .term .resp { display:flex; gap:8px; }
   .term .resp .b { color:#0A84FF; }
   .term .resp.askb .b { color:#FF9F0A; }
   .term .resp .body-t { white-space:pre-wrap; color:#D8D8DC; }
-  .term .working { color:#E8B339; }
-  .term .working .spinch { display:inline-block; width:14px; color:#E8B339; }
+  .term .md-block + .md-block { margin-top:6px; }
+  .term .working { color:#B5B5BA; }
+  .term .working .spinch { display:inline-block; width:14px; color:#B5B5BA; }
   .term mark.search-match { background:rgba(10,132,255,.22); color:#EDEDED; border-radius:2px;
                             box-shadow:0 0 0 1px rgba(10,132,255,.15); }
-  .term b { font-weight:700; }
+  .term b { font-weight:400; -webkit-text-stroke:.072px currentColor; }
   .term i { font-style:italic; }
-  .term code { color:#E5C07B; font-family:inherit; } /* warm, so code never reads as a link */
+  .term code { color:#E5C07B; font-family:inherit; font-style:normal; -webkit-text-stroke:0; } /* warm, so code never reads as a link */
   .term a { color:#0A84FF; text-decoration:underline; }
-  .term h3 { color:inherit; font:700 1em/1.75 'SF Mono',ui-monospace,Menlo,monospace; margin-top:12px; }
-  .term ul, .term ol { padding-left:18px; list-style-position:outside; }
+  .term h3 { color:inherit; font:inherit; -webkit-text-stroke:.072px currentColor; margin-top:6px; }
+  .term ul, .term ol { padding-left:18px; list-style-position:outside; margin:0; }
+  .term li + li { margin-top:6px; }
   .term pre { color:#0A84FF; font:inherit; white-space:pre-wrap; padding-left:16px; }
   .term table { border-collapse:collapse; font:inherit; }
   .term th, .term td { padding:0 12px 0 0; text-align:left; }
@@ -168,10 +166,6 @@
   .resume-line .copy { float:right; color:#0A84FF; font-family:-apple-system,sans-serif; }
   footer { border-top:1px solid #ffffff14; height:34px; display:flex; align-items:center; justify-content:center;
            color:#6E6E73; font-size:10.5px; gap:4px; position:relative; }
-  footer .keys { white-space:pre; }
-  footer .cog { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#6E6E73;
-                font-size:14px; cursor:pointer; line-height:1; }
-  footer .cog:hover { color:#B5B5BA; }
   .jlight { position:absolute; left:10px; top:50%; transform:translateY(-50%); display:flex;
             align-items:center; gap:6px; font-size:10.5px; white-space:nowrap; color:#8E8E93;
             cursor:pointer; padding:3px 6px; border-radius:5px; }
@@ -195,7 +189,7 @@
   .pop .plinks { border-top:1px solid #ffffff14; margin-top:8px; padding-top:7px; display:flex; gap:14px; }
   .pop .plinks a { color:#0A84FF; font-size:11.5px; cursor:pointer; text-decoration:none; }
 
-  /* Spec-only chrome: the app footer does not contain health or view controls. */
+  /* Spec-only chrome: the app footer does not contain simulated health or view controls. */
   .specstates { margin:0 0 10px; font-size:12px; color:#6E6E73; }
   .specstates button { background:#28282c; border:1px solid #ffffff22; border-radius:6px; color:#B5B5BA;
                        font-size:11px; padding:3px 9px; margin-left:5px; cursor:pointer; font-family:inherit; }
@@ -210,6 +204,38 @@
            font-size:12px; padding:8px 18px; border-radius:10px; opacity:0; transition:opacity .18s; pointer-events:none; }
   .toast.show { opacity:1; }
   svg.aglyph { display:block; }
+
+  /* Compact layout: persistent controls stay in the search bar and status footer. */
+  .panel { background:#202023; }
+  header { height:50px; }
+  header .search { min-width:0; }
+  .body { height:420px; }
+  .list { width:365px; flex-shrink:0; max-height:420px; padding:10px 0; }
+  .list h3 { display:none; }
+  .row { min-height:51px; gap:8px; }
+  .row.sel { background:#303035; }
+  .glyph { width:16px; opacity:.7; }
+  .glyph svg { width:16px; height:16px; }
+  .txt .d { color:#97979e; }
+  .row.unread .txt .t { font-weight:600; }
+  .age { font-size:10px; font-weight:400; }
+  .count { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+           color:#fff; background:#0070e0; font-size:10px; font-weight:600; font-variant-numeric:tabular-nums;
+           height:18px; min-width:18px; border-radius:9px; padding:0 5px; box-sizing:border-box; }
+  .needs { color:#ff9f0a; font-size:9.5px; font-weight:500; }
+  .right { display:flex; align-items:center; gap:5px; }
+  .preview { background:#101012; min-height:0; min-width:0; }
+  .actline { margin-top:8px; }
+  footer { height:30px; justify-content:flex-start; padding:0 10px; gap:8px; }
+  .jlight { position:static; transform:none; }
+  #reconnect { border:0; background:none; color:#0a84ff; font-size:10.5px; cursor:pointer; }
+  #shortcut-toggle { width:22px; height:22px; flex-shrink:0; margin-left:16px; border:1px solid #ffffff12; border-radius:4px; color:#d8d8dc; background:#ffffff08; cursor:pointer; font:11px ui-monospace,Menlo,monospace; }
+  .shortcut-pop { position:absolute; right:12px; top:43px; width:330px; background:#2b2b30; border:1px solid #ffffff20; border-radius:9px; padding:14px; box-shadow:0 12px 30px #0008; z-index:30; }
+  .shortcut-pop h3 { font-size:12px; margin:0 0 12px; }
+  .shortcut-pop .binding { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:7px 0; font-size:11px; }
+  .shortcut-pop a { color:#0a84ff; font-size:11px; text-decoration:none; }
+  .shortcut-pop .close { float:right; border:0; background:none; color:#aaa; font-size:16px; cursor:pointer; }
+  [hidden] { display:none !important; }
 </style></head><body>
 
 <div class="page">
@@ -229,6 +255,7 @@
     <span class="brand"><svg width="16" height="16" viewBox="0 0 20 20" stroke="#B5B5BA" fill="none" stroke-linecap="round"><circle cx="10" cy="10" r="2.2" fill="#B5B5BA" stroke="none"/><path d="M6.5 6.5 A 5 5 0 0 1 13.5 6.5" stroke-width="1.5" opacity=".9"/><path d="M6.5 13.5 A 5 5 0 0 0 13.5 13.5" stroke-width="1.5" opacity=".9"/><path d="M4.4 4.4 A 8 8 0 0 1 15.6 4.4" stroke-width="1.5" opacity=".55"/><path d="M4.4 15.6 A 8 8 0 0 0 15.6 15.6" stroke-width="1.5" opacity=".55"/></svg>signalbox</span>
     <input class="search" id="search" placeholder="Search sessions…" autocomplete="off" spellcheck="false">
     <span class="verbs" id="verbs">Jump <kbd>↩</kbd></span>
+    <button id="shortcut-toggle" aria-label="Keyboard shortcuts" aria-expanded="false" aria-controls="shortcuts">?</button>
   </header>
   <div class="body" id="body">
     <div class="list"><h3>SESSIONS</h3><div id="rows"></div></div>
@@ -240,11 +267,25 @@
   </div>
   <footer>
     <span class="jlight" id="jlight" title="Hub status. Click for details."></span>
-    <span class="keys" id="keys">type to search  ·  ⌃j/⌃k move  ·  ⌃1-9 direct  ·  tab next unread  ·  ⌃p pin  ·  ⌃r rename  ·  ⌃x hide  ·  ⌃⌫ remove  ·  ↩ jump / F feedback  ·  esc clear/close</span>
-    <span class="cog" title="Settings (⌘,)">⚙</span>
+    <button id="reconnect" hidden>Reconnect</button>
     <div class="labelbar" id="labelbar"><span class="p">Rename:</span><input id="labelinput" placeholder="session label - empty clears, ↩ saves, esc cancels"></div>
   </footer>
   <div class="pop" id="pop"></div>
+  <div class="shortcut-pop" id="shortcuts" role="dialog" aria-label="Keyboard shortcuts" hidden>
+    <button class="close" aria-label="Close shortcuts" onclick="toggleShortcuts(false)">×</button><h3>Keyboard shortcuts</h3>
+    <div class="binding"><span>Move between sessions</span><kbd>↑ ↓ / ⌃K ⌃J</kbd></div>
+    <div class="binding"><span>Expand / collapse</span><kbd>→ / ←</kbd></div>
+    <div class="binding"><span>Next unread</span><kbd>Tab</kbd></div>
+    <div class="binding"><span>Jump to session 1-9</span><kbd>⌃1-9</kbd></div>
+    <div class="binding"><span>Jump / show resume</span><kbd>↩</kbd></div>
+    <div class="binding"><span>Search session contents</span><kbd>⌘↩</kbd></div>
+    <div class="binding"><span>Pin / unpin</span><kbd>⌃P</kbd></div>
+    <div class="binding"><span>Rename</span><kbd>⌃R</kbd></div>
+    <div class="binding"><span>Hide / remove branch</span><kbd>⌃X / ⌃⌫</kbd></div>
+    <div class="binding"><span>Zoom in / out / reset</span><kbd>⌘+ / ⌘− / ⌘0</kbd></div>
+    <div class="binding"><span>Back / close</span><kbd>Esc</kbd></div>
+    <a href="settings.html">Settings… ⌘,</a>
+  </div>
 </div>
 
 <div class="prose">
@@ -278,7 +319,7 @@
   updates arrive. A leaf still acts on itself alone; ancestors and siblings are
   unaffected. Hide keeps the existing busy-session rule: working sessions stay
   visible and are acknowledged. Unhide on a hidden parent restores its branch.
-  The context menu and footer label branch actions explicitly.</p>
+  The context menu and shortcuts card label branch actions explicitly.</p>
   <p>Native Codex and Claude workers are supported. Ordinary cross-agent shell
   launches remain separate without an explicit session identity link. No PID or
   title guesses, historical backfill, flat/tree toggle, or wrapper folding are
@@ -302,12 +343,23 @@
   its position across opens and recenters if that spot is offscreen, for example after a display is
   unplugged.</p>
 
+  <h2>Layout and shortcuts</h2>
+  <p>The 960 × 500 point panel gives 38% of its width to sessions and the rest to the conversation.
+  Agent icons are small and muted. The board has no redundant Sessions heading. Jump ↩ and the
+  <b>?</b> button sit at the right of the search field. The button, or <kbd>?</kbd> with an empty search,
+  opens keyboard help beneath the header; Escape closes it. Settings lives in this popover and
+  remains available with <kbd>⌘,</kbd>. Search, branch actions and contents results keep their commands.
+  Jump destinations appear in the header action's tooltip. The repeated jump line below the
+  conversation is omitted unless a jump fails and needs an explanation or feedback action.</p>
+  <p>All demo sessions and conversations in this page are fictional. Captures for reviews must use
+  synthetic fixtures; personal screenshots, transcripts and local scratch artifacts are excluded.</p>
+
   <h2>Hub status light</h2>
-  <p>The hub status light sits at the left of the footer, opposite the cog, where you already look
-  while using the jumplist. Everyday hub status belongs here, not hidden inside Settings. Its exact
-  states are <b>Hub healthy</b> with a green dot, <b>Hub warning</b> with an amber dot, and
-  <b>Hub starting</b> with a grey dot. It never names a mode because "Remote" reads as a place, not
-  as health.</p>
+  <p>The footer shows connection status only: <b>Connected</b> with a green dot,
+  <b>Hub disconnected</b> with an amber dot, or <b>Connecting…</b> while starting. Other health warnings
+  still say <b>Hub warning</b>. Disconnection adds a <b>Reconnect</b> action beside the light.
+  Reconnect retries the app-owned local hub and board stream. While it runs, the action is disabled
+  and the status says <b>Reconnecting…</b>.</p>
   <p>Click the light for a popover with Mode, Address, Hub version, and, only in Remote mode, Uplink.
   Address reads <b>not answering</b> in amber when the hub is down. Uplink reads <b>connected</b>,
   <b>down, N events spooled</b> in amber, or <b>starting</b>. The values are monospace and selectable.
@@ -316,26 +368,17 @@
   bar items for the light, these facts, or its links.</p>
 
   <h2>Status marks</h2>
-  <p>One mark, on the trailing edge beside the age: whether this row wants you.</p>
-  <ul>
-    <li><span class="amber">&#9679; amber</span> - needs your input (act)</li>
-    <li><span class="blue">&#9679; blue</span> - output updated (look)</li>
-    <li>no dot - read, or working</li>
-  </ul>
-  <p>What the agent is <i>doing</i> is not a mark. A working session shows a cycling
-  spinner glyph, the word <b>Working...</b>, and then the prompt it is working on, all
-  on its subtext line - which is where messaging apps put activity, and none of them
-  keeps a glyph column for it. Idle rows therefore say nothing at all on either side:
-  the default posture stays silent, and only a row that wants you draws the eye.
-  Elapsed time is the age column's job, so the subtext does not repeat it.</p>
-  <p>The prompt is <i>italic</i>, and that is load-bearing rather than decorative. The
-  subtext line changes speaker: while working it quotes <b>you</b>, and once the turn is
-  done it quotes the <b>agent</b>. Rendered identically the two are indistinguishable
-  without reading them, so your own words quoted back are italicised, as they would be
-  in prose. Amber was rejected for the working state because amber already means "needs
-  your input", and one colour cannot mean two things on the same board.</p>
-  <p>A bold title still means unread, and the amber dot alone still means the session
-  is asking for you.</p>
+  <p>A session has one attention or unread indicator beside its name. Amber <b>Needs you</b>
+  takes priority for a question or error; multiple such sessions show <b>N need you</b>.
+  Otherwise white semibold digits on a solid blue badge count unread sessions, remaining visible on selected rows.
+  The badge is an 18pt circle for one digit and widens into a pill for larger counts. A collapsed parent includes its
+  descendants in these totals; an expanded parent shows only its own state. Do not add a second
+  unread dot beside the age. A semibold title still identifies the row's own unread output.</p>
+  <p>A small spinner beside the age shows work in the session or its collapsed descendants;
+  the tooltip distinguishes the two. The preview line shows the prompt while working and the reply
+  afterward, without a repeated Working prefix or forced italics. Pinned rows use a bright near-white
+  filled pin at 12pt, with a 14-by-16pt slot and a "Pinned - stays at the top" tooltip. Stopped-process marks
+  remain available, and ages stay subdued.</p>
 
   <h2>Subtext</h2>
   <p>The line under each name follows the one-line preview rule from
@@ -444,9 +487,9 @@
   <h2>Asks on the board</h2>
   <p>When an agent blocks on you, the row shows the <em>actual ask</em>, not a generic "needs your
   permission": a pending tool approval reads as the command it wants to run
-  (<code>Bash: git push origin main</code> - the <code>codex-mcp-server</code> and
-  <code>signalbox-hub</code> rows below), and an agent question reads as the question with its
-  options inline (the <code>dwmkerr-toolkit</code> row). Both are ordinary attention events whose
+  (<code>Bash: npm test</code> in the <code>tiny-calendar</code> example), and an agent question
+  reads as the question with its options inline (the <code>garden-planner</code> example).
+  Both are ordinary attention events whose
   <code>reply</code> carries the ask - the amber mark and preview pane render them with no special
   casing. The wire vocabulary (<code>reason: permission_request</code> / <code>question</code>, and
   the no-clobber rule that keeps the rich ask when a bare duplicate notification arrives) is
@@ -459,19 +502,22 @@
   agent runs - jump.</p>
 
   <h2>Preview</h2>
-  <p>The right pane shows the last three exchanges on black like the terminal it quotes, oldest first,
+  <p>The right pane shows the last three exchanges on near-black like the terminal it quotes, oldest first,
   with older turns dimmed. The pane scrolls and opens tailed to the newest exchange. The agent's
   <a href="agent-markdown.md">markdown</a> is rendered in terminal
-  style - bold, italic, inline code, lists, headings, fenced blocks and tables all stay mono. The pane's
+  style using regular Monaco at 12pt, with 17pt lines and 6pt paragraph/list-item gaps at the default
+  zoom. An extra line separates conversation turns. Bold has a subtle added stroke; italic slants
+  the same glyphs, preserving the terminal font's spacing. Text keeps antialiasing but disables
+  AppKit's extra font smoothing so regular text does not gain weight. Inline code, lists, headings, fenced
+  blocks and tables all stay mono. The pane's
   text is selectable for copying, and a rendered link opens in the browser when clicked. A cropped
   exchange ends in <code>…</code>. The newest exchange alone keeps the live working line and bullet
   temperature: amber for asks, blue for finished work, red for failure and dim for read. While the
   board is filtered, literal occurrences of the active query are highlighted in this preview so the
   reason a session matched is visible without scanning the whole exchange.</p>
-  <p>The action row above the footer is shown on every machine row. For a tmux or cursor origin it says
-  exactly where <kbd>↩</kbd> takes you, for example "Jump to iTerm (tmux dwmkerr:1) on localhost". An
-  originless machine row initially says "Jump to session". Pressing <kbd>↩</kbd> replaces that text
-  with "Jump not supported for this session yet (plain terminal). Press F to send feedback." While
+  <p>The header's Jump tooltip describes the destination; the preview does not repeat it in a
+  location row. An unsupported jump reveals the actionable notice
+  "Jump not supported for this session yet (plain terminal). Press F to send feedback." While
   that notice is shown, <kbd>F</kbd> opens
   <a href="https://github.com/dwmkerr/signalbox/issues/67">https://github.com/dwmkerr/signalbox/issues/67</a>.
   URL-only rows remain information-only: their action row is hidden and <kbd>↩</kbd> does nothing.</p>
@@ -490,13 +536,13 @@
     <tr><td><kbd>⌃R</kbd></td><td>Rename session (your own name for it; empty clears)</td></tr>
     <tr><td><kbd>⌃X</kbd></td><td>Hide until the session speaks again; on a row in the expanded Hidden section, unhide it</td></tr>
     <tr><td><kbd>⌃⌫</kbd></td><td>Remove now; the row disappears immediately and selection moves to the next row in place (or the previous row when removing the last one)</td></tr>
-    <tr><td><kbd>⌘,</kbd></td><td>Open Settings (same as the footer cog)</td></tr>
+    <tr><td><kbd>⌘,</kbd></td><td>Open Settings (also in the ? popover)</td></tr>
     <tr><td><b>Hub status light</b></td><td>Open the hub facts popover; Open Settings targets Hub and Open log targets Logs</td></tr>
     <tr><td><kbd>⌘+</kbd> <kbd>⌘−</kbd> <kbd>⌘0</kbd></td><td>Zoom the jumplist in / out / reset (0.8×-1.6×, persists)</td></tr>
     <tr><td><kbd class="sc">esc</kbd></td><td>Leave contents results, then clear the search, then close</td></tr>
   </table>
   <p>Zoom scales the whole panel, geometry and text together, and text stays crisp for dense screens
-  or recordings. The footer keys strip pairs <kbd>F</kbd> feedback with <kbd>↩</kbd> jump;
+  or recordings. The jump-failure notice offers <kbd>F</kbd> feedback;
   ⌘+/−/0 remain omitted because they are universal conventions and the strip is already full.</p>
 </div>
 
@@ -505,102 +551,167 @@
 <div class="ctxmenu" id="ctxmenu"></div>
 <div class="toast" id="toast"></div>
 <script>
+// Fictional fixtures only; never paste live session data into the spec.
 const SESSIONS = [
-  {key:"claude:7786", agent:"claude", title:"work-project", state:"working", ageSeconds:6, engagedSeconds:6, tags:["work"], pinned:true,
-   prompt:"yes please send it. please also mark the old batches as read.", reply:null,
-   exchanges:[
-     {prompt:"check the newsletter queue before we send anything.", reply:"The queue has **14 drafts** and two scheduled sends.", ts:"2026-08-13T08:40:00Z", cropped:false},
-     {prompt:"archive the stale drafts and show me what remains.", reply:"Archived seven drafts. The remaining list is in `queue.json`.", ts:"2026-08-13T08:46:00Z", cropped:false},
-     {prompt:"yes please send it. please also mark the old batches as read.", reply:"Sending the **current issue** now.\n\n- marked old batches as `read`\n- queued the current issue", ts:"2026-08-13T08:51:00Z", cropped:false}
-   ],
-   loc:"Jump to iTerm (tmux work-project:1) on localhost"},
-  // A question ask (reason "question"): the AskUserQuestion content, question
-  // plus option labels, rendered from reply like any other attention text.
-  {key:"claude:1f72", agent:"claude", title:"dwmkerr-toolkit", state:"ask", ageSeconds:16, engagedSeconds:16,
-   prompt:"good enough. commit work for now.",
-   reply:"Which commit style for this batch? (Squash into one / Keep separate / Interactive rebase)",
-   exchanges:[
-     {prompt:"run the focused tests and summarise any failures.", reply:"All **18 focused tests** pass. See [the run](https://example.com/runs/18) for timings.", ts:"2026-08-13T08:35:00Z", cropped:false},
-     {prompt:"prepare the changes for a clean commit.", reply:"## Ready\n\nStaged the source and spec updates. `git diff --check` is clean.", ts:"2026-08-13T08:43:00Z", cropped:false},
-     {prompt:"good enough. commit work for now.", reply:"Which **commit style** should I use?\n\n- `feat:` squash into one\n- keep separate commits\n- interactive rebase", ts:"2026-08-13T08:52:00Z", cropped:false}
-   ],
-   loc:"Jump to iTerm (tmux work-project:1) on localhost"},
-  // A permission ask (reason "permission_request"): the pending tool call
-  // itself - tool name and cropped input - never a bare "needs permission".
-  {key:"codex:8e41", agent:"codex", title:"codex-mcp-server", state:"ask", ageSeconds:41, engagedSeconds:41,
-   prompt:"wire the streaming endpoint into the MCP layer.",
-   reply:"Allow me to run: npm publish --access public?",
-   loc:"Jump to iTerm (tmux mcp:2) on localhost"},
-  {key:"claude:5d09", agent:"claude", title:"signalbox-hub", state:"ask", ageSeconds:58, engagedSeconds:58,
-   prompt:"push the branch and open the PR.",
-   reply:"Bash: git push -u origin feat/attention-asks",
-   loc:"Jump to Ghostty (tmux signalbox:1) on localhost"},
-  {key:"claude:bbfc", agent:"claude", title:"writing-studio-dashboard", state:"unread", ageSeconds:8, engagedSeconds:8,
-   prompt:"add a per-post traffic panel with the substack numbers.",
-   reply:"Done - the dashboard now shows per-post traffic with a 30-day sparkline. Build is green, preview at http://localhost:4321.",
-   loc:"Jump to iTerm (tmux work:7) on localhost"},
-  {key:"github:run-9182", agent:"github", title:"claude-toolkit-deploy", state:"unread", ageSeconds:1260, engagedSeconds:1260, infoOnly:true,
-   prompt:"push to main (b41c2f9) triggered deploy",
-   reply:"Workflow run #9182 succeeded in 4m 12s - plugin published. 2 artifacts.",
-   loc:"Open on GitHub (Actions run #9182)"},
-  {key:"pi:3ace", agent:"pi", title:"terminal-agent-notifier", state:"read", ageSeconds:108, engagedSeconds:108,
-   prompt:"summarise the crash dumps from last night's run.",
-   reply:"All set earlier - nothing new since you last looked.",
-   loc:"Jump to iTerm (tmux dwmkerr:7) on localhost"},
-  {key:"opencode:9d1", agent:"opencode", title:"release-notes", state:"unread", ageSeconds:340, engagedSeconds:340, tags:["work"],
-   prompt:"draft the 0.2.0 release notes from the changelog.",
-   reply:"Draft ready in RELEASE_NOTES.md - three sections, sixteen entries, and a short highlights paragraph.",
-   loc:"Jump to iTerm (tmux dwmkerr:2) on localhost"},
-  {key:"opencode:4b2", agent:"opencode", title:"docs-site-astro", state:"working", ageSeconds:22, engagedSeconds:22,
-   prompt:"regenerate the search index after the content refactor.", reply:null,
-   loc:"Jump to iTerm (tmux docs:3) on localhost"},
-  {key:"claude:9c05", agent:"claude", title:"payments-webhook", state:"ask", ageSeconds:75, engagedSeconds:75,
-   prompt:"switch the retry backoff to full jitter.",
-   reply:"That moves the idempotency window from fixed to variable. Apply full jitter to the live worker config?",
-   loc:"Jump to Ghostty (tmux payments:2) on localhost"},
-  {key:"pi:77de", agent:"pi", title:"log-triage", state:"unread", ageSeconds:512, engagedSeconds:90000,
-   prompt:"cluster yesterday's error logs by root cause.",
-   reply:"Grouped 1,204 errors into 7 clusters - the top two are the same timeout, 63% of volume.",
-   loc:"Jump to iTerm (tmux dwmkerr:4) on localhost"},
-  // An originless machine session still offers Jump; Enter explains the
-  // current plain-terminal limitation and enables F feedback.
-  {key:"script:backup", agent:"script", title:"nightly-backup", state:"read", ageSeconds:7400, engagedSeconds:200000, jumpable:false,
-   prompt:"cron: nightly snapshot of the postgres volume",
-   reply:"Snapshot complete - 4.2 GB in 38s, retention pruned to 14 dailies.",
-   loc:"Jump to session"},
-  // Hidden sessions: set aside with the same flag the show/hide events model.
-  // They stay out of the main list and surface only under the Hidden divider.
-  {key:"claude:2a11", agent:"claude", title:"flaky-e2e-hunt", state:"read", ageSeconds:9300, engagedSeconds:9300, hidden:true,
-   prompt:"find why the checkout e2e flakes on CI.",
-   reply:"Narrowed it to a race in cart hydration - patched and green 20 runs straight.",
-   loc:"Jump to iTerm (tmux qa:1) on localhost"},
-  {key:"opencode:5f7", agent:"opencode", title:"columnar-store-spike", state:"read", ageSeconds:172000, engagedSeconds:172000, hidden:true, tags:["work"],
-   prompt:"prototype the columnar store migration.",
-   reply:"Spike done - tradeoffs written up in MIGRATION_NOTES.md, parking it for now.",
-   loc:"Jump to iTerm (tmux data:5) on localhost"},
-  {key:"github:run-8890", agent:"github", title:"legacy-site-deploy", state:"unread", ageSeconds:64000, engagedSeconds:64000, hidden:true, infoOnly:true,
-   prompt:"manual deploy of the legacy marketing site",
-   reply:"Workflow run #8890 succeeded in 2m 3s - nothing else pending on that repo.",
-   loc:"Open on GitHub (Actions run #8890)"},
+  {
+    "key": "claude:demo-1",
+    "agent": "claude",
+    "title": "weather-station",
+    "state": "working",
+    "ageSeconds": 300,
+    "engagedSeconds": 300,
+    "prompt": "Add a weekly summary to the overview.",
+    "reply": null,
+    "loc": "Jump to iTerm (tmux weather-station:1) on localhost",
+    "pinned": true,
+    "tags": [
+      "demo"
+    ],
+    "exchanges": [
+      {
+        "prompt": "Suggest a compact forecast layout.",
+        "reply": "Show today first, followed by seven daily cards. Keep detailed readings in `src/forecast.ts`.",
+        "cropped": false
+      }
+    ]
+  },
+  {
+    "key": "claude:demo-2",
+    "agent": "claude",
+    "title": "recipe-book",
+    "state": "unread",
+    "ageSeconds": 480,
+    "engagedSeconds": 480,
+    "prompt": "Add ingredient aliases to search.",
+    "reply": "Ingredient search now handles common aliases. The sample recipes are ready to try.",
+    "loc": "Jump to iTerm (tmux recipe-book:1) on localhost"
+  },
+  {
+    "key": "claude:demo-3",
+    "agent": "claude",
+    "title": "garden-planner",
+    "state": "ask",
+    "ageSeconds": 720,
+    "engagedSeconds": 720,
+    "prompt": "Add a planting calendar.",
+    "reply": "Which starting month should the demo use? (March / April / May)",
+    "loc": "Jump to iTerm (tmux garden-planner:1) on localhost"
+  },
+  {
+    "key": "codex:demo-4",
+    "agent": "codex",
+    "title": "tiny-calendar",
+    "state": "ask",
+    "ageSeconds": 1500,
+    "engagedSeconds": 1500,
+    "prompt": "Check the month navigation.",
+    "reply": "Allow the local calendar checks to run?",
+    "loc": "Jump to iTerm (tmux tiny-calendar:1) on localhost"
+  },
+  {
+    "key": "claude:demo-5",
+    "agent": "claude",
+    "title": "photo-album",
+    "state": "unread",
+    "ageSeconds": 2700,
+    "engagedSeconds": 2700,
+    "prompt": "Generate sample thumbnails.",
+    "reply": "The thumbnail grid is ready. Each sample keeps its original aspect ratio.",
+    "loc": "Jump to iTerm (tmux photo-album:1) on localhost"
+  },
+  {
+    "key": "codex:demo-6",
+    "agent": "codex",
+    "title": "paper-notes",
+    "state": "read",
+    "ageSeconds": 3600,
+    "engagedSeconds": 3600,
+    "prompt": "Sort notes by title.",
+    "reply": "The notes now sort alphabetically.",
+    "loc": "Jump to iTerm (tmux paper-notes:1) on localhost",
+    "hasTmux": false
+  },
+  {
+    "key": "claude:demo-7",
+    "agent": "claude",
+    "title": "habit-tracker",
+    "state": "read",
+    "ageSeconds": 7200,
+    "engagedSeconds": 7200,
+    "prompt": "Add a weekly view.",
+    "reply": "The weekly view is ready to review.",
+    "loc": "Jump to iTerm (tmux habit-tracker:1) on localhost",
+    "processStopped": true
+  },
+  {
+    "key": "opencode:demo-8",
+    "agent": "opencode",
+    "title": "reading-list",
+    "state": "working",
+    "ageSeconds": 10800,
+    "engagedSeconds": 10800,
+    "prompt": "Add an author filter.",
+    "reply": null,
+    "loc": "Jump to iTerm (tmux reading-list:1) on localhost"
+  },
+  {
+    "key": "github:demo-9",
+    "agent": "github",
+    "title": "sample-deploy",
+    "state": "unread",
+    "ageSeconds": 900,
+    "engagedSeconds": 900,
+    "prompt": "Build the sample site.",
+    "reply": "The demo build completed.",
+    "loc": "Jump to iTerm (tmux sample-deploy:1) on localhost",
+    "infoOnly": true
+  },
+  {
+    "key": "script:demo-10",
+    "agent": "script",
+    "title": "sample-backup",
+    "state": "read",
+    "ageSeconds": 90000,
+    "engagedSeconds": 90000,
+    "prompt": "Create a sample snapshot.",
+    "reply": "The sample snapshot is complete.",
+    "loc": "Jump to iTerm (tmux sample-backup:1) on localhost",
+    "jumpable": false
+  },
+  {
+    "key": "claude:demo-11",
+    "agent": "claude",
+    "title": "drawing-board",
+    "state": "read",
+    "ageSeconds": 172000,
+    "engagedSeconds": 172000,
+    "prompt": "Try the canvas toolbar.",
+    "reply": "The toolbar is ready.",
+    "loc": "Jump to iTerm (tmux drawing-board:1) on localhost",
+    "hidden": true,
+    "tags": [
+      "demo"
+    ]
+  }
 ];
 // Representative grouped transcript results. The full-width result state is
 // intentionally separate from SESSIONS: archive rows have different identity,
 // actions and selection rules from live board rows.
 const SEARCH_RESULTS = [
-  {agent:"claude", project:"signalbox", path:"~/repos/github/dwmkerr/signalbox", date:"6 Oct 2026 09:42", hits:132, live:true,
+  {agent:"claude", project:"weather-station", path:"~/samples/weather-station", date:"6 Oct 2026 09:42", hits:132, live:true,
    snippet:"The authentication search should use the transcript index, but the results surface should not inherit the terminal preview."},
-  {agent:"codex", project:"research-notes", path:"~/repos/personal/research-notes", date:"28 Sep 2026 16:18", hits:96, live:false,
+  {agent:"codex", project:"research-notes", path:"~/samples/research-notes", date:"28 Sep 2026 16:18", hits:96, live:false,
    snippet:"Compare authentication approaches, retain the source metadata, and explain which references disagree with the current approach.",
-   resume:"codex resume 7ec81da2-41c7-4e92-a908-9c64694cf153"},
-  {agent:"claude", project:"writing-studio", path:"~/repos/github/dwmkerr/writing-studio", date:"17 Sep 2026 11:06", hits:74, live:false,
+   resume:"codex resume 00000000-0000-4000-8000-000000000001"},
+  {agent:"claude", project:"recipe-book", path:"~/samples/recipe-book", date:"17 Sep 2026 11:06", hits:74, live:false,
    snippet:"Draft a short authentication guide from the exported notes, keeping links beside every claim.",
-   resume:"claude --resume 51e34caa-f742-466b-879d-fc8607d1130e"},
-  {agent:"cursor", project:"knowledge-map", path:"~/repos/labs/knowledge-map", date:"4 Sep 2026 14:31", hits:51, live:false,
+   resume:"claude --resume 00000000-0000-4000-8000-000000000002"},
+  {agent:"cursor", project:"knowledge-map", path:"~/samples/knowledge-map", date:"4 Sep 2026 14:31", hits:51, live:false,
    snippet:"The authentication ingestion pass now deduplicates references before generating the topic graph.",
    resume:"cursor: resume is not available"},
-  {agent:"claude", project:"signalbox", path:"~/repos/github/dwmkerr/signalbox", date:"29 Aug 2026 10:27", hits:39, live:false,
+  {agent:"claude", project:"weather-station", path:"~/samples/weather-station", date:"29 Aug 2026 10:27", hits:39, live:false,
    snippet:"Add session contents search and verify that an authentication query returns grouped conversations with highlighted snippets.",
-   resume:"claude --resume c79dce36-e306-4287-9558-554193a1740d"},
+   resume:"claude --resume 00000000-0000-4000-8000-000000000003"},
 ];
 // Spec-only hub state. Remote shows the popover's conditional fourth row;
 // the real light never includes this mode name.
@@ -661,19 +772,14 @@ const AG = {
   generic: '<svg class="aglyph" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#B5B5BA" stroke-width="1.6"/></svg>',
 };
 const PIN = '<svg width="10" height="10" viewBox="0 0 24 24"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>';
-// Eye-off mark, shown in place of the status dot on a hidden (set-aside) row.
+// Eye-off mark identifies a hidden (set-aside) row.
 const EYESLASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6E6E73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20C5 20 1 12 1 12a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 function ageStr(s){ if(s<60) return s+"s"; if(s<3600) return Math.floor(s/60)+"m"; return Math.floor(s/3600)+"h"; }
-// The leading mark is the activity only. Whether the row wants you is the
-// trailing dot, because the two answer different questions and change at
-// different rates.
-// A working row has no dot: a spinner is an activity, not a notification. A
-// failed row has both. The element is always emitted so the age column does not
-// shift as rows are read.
+// One badge carries attention or unread state; activity stays beside the age.
 function attentionHTML(st){
-  if(st==="ask"||st==="error") return '<div class="dot ask"></div>';
-  if(st==="unread") return '<div class="dot"></div>';
-  return '<div class="dot none"></div>';
+  if(st === "ask" || st === "error") return '<span class="needs">Needs you</span>';
+  if(st === "unread") return '<span class="count" title="1 unread session">1</span>';
+  return '';
 }
 function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function inlineMd(source){
@@ -749,7 +855,7 @@ function md(source, cropped=false){
     while (i < lines.length && lines[i].trim() && !blockAt(i)) paragraph.push(lines[i++]);
     out.push(paragraph.map(inlineMd).join("<br>"));
   }
-  return out.join("<br>") + (cropped ? "<span class=\"cropped\">…</span>" : "");
+  return out.map(block => `<div class="md-block">${block}</div>`).join("") + (cropped ? "<span class=\"cropped\">…</span>" : "");
 }
 function previewMd(source, cropped=false){
   const lines = (source || "").replace(/\r\n?/g,"\n").split("\n");
@@ -814,7 +920,7 @@ function tagPills(s){
 function subtext(s){
   // Activity lives on this line, not in a glyph column. Elapsed time is the
   // age column's job, so it is not repeated here.
-  if (s.state === "working") return "Working\u2026";
+  if (s.state === "working") return s.prompt;
   return s.reply || s.prompt;
 }
 
@@ -824,8 +930,8 @@ function renderList(){
   const rows = v.map(i=>{const s=SESSIONS[i];return `
     <div class="row ${i===sel?"sel":""} ${needsCheck(s)?"unread":""}" onclick="select(${i})" oncontextmenu="event.preventDefault();showCtxMenu(${i},event.clientX,event.clientY)">
       <div class="glyph">${AG[s.agent]||AG.generic}</div>
-      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
-      <div class="right">${s.pinned?`<span class="pin">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${attentionHTML(s.state)}</div>
+      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${attentionHTML(s.state)}${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
+      <div class="right">${s.pinned?`<span class="pin" title="Pinned - stays at the top">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
     </div>`}).join("");
   const older = olderHTML(), hidden = hiddenHTML();
   // Collapsed matches still count, so their sections must suppress the empty state.
@@ -852,8 +958,8 @@ function olderHTML(){
   if (open) out += o.map(i=>{const s=SESSIONS[i];return `
     <div class="row ${i===sel?"sel":""} ${needsCheck(s)?"unread":""}" onclick="select(${i})" oncontextmenu="event.preventDefault();showCtxMenu(${i},event.clientX,event.clientY)">
       <div class="glyph">${AG[s.agent]||AG.generic}</div>
-      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
-      <div class="right">${s.pinned?`<span class="pin">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${attentionHTML(s.state)}</div>
+      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${attentionHTML(s.state)}${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
+      <div class="right">${s.pinned?`<span class="pin" title="Pinned - stays at the top">${PIN}</span>`:""}<span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span>${s.state === "working" ? '<span class="spin"></span>' : ""}</div>
     </div>`}).join("");
   return out;
 }
@@ -875,7 +981,7 @@ function hiddenHTML(){
     <div class="row hrow">
       <div class="mark">${EYESLASH}</div>
       <div class="glyph">${AG[s.agent]||AG.generic}</div>
-      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
+      <div class="txt"><div class="t"><span class="name">${esc(s.label||s.title)}</span>${attentionHTML(s.state)}${tagPills(s)}</div><div class="d">${previewMd(subtext(s))}</div></div>
       <div class="right"><span class="age" data-i="${i}">${ageStr(s.ageSeconds)}</span></div>
     </div>`}).join("");
   return out;
@@ -895,7 +1001,7 @@ function renderPreview(){
   const s = SESSIONS[sel];
   if (!s) { term.innerHTML = ""; actline.innerHTML = ""; unsupportedJumpKey = null; lastPreviewKey = null; lastPreviewHeight = 0; lastPreviewQuery = query; return; }
   if (unsupportedJumpKey !== s.key || s.jumpable !== false || s.infoOnly) unsupportedJumpKey = null;
-  actline.style.display = s.infoOnly ? "none" : "flex";
+  actline.style.display = unsupportedJumpKey === s.key ? "flex" : "none";
   const exchanges = (s.exchanges && s.exchanges.length ? s.exchanges : [
     {prompt:s.prompt, reply:s.reply, cropped:false}
   ]).slice(-3);
@@ -985,9 +1091,6 @@ function updateMode(){
     : canSearchContents
       ? `<span class="search-count">${contentsHitTotal()} matches in session contents</span><kbd>⌘↩</kbd>`
       : `Jump <kbd>↩</kbd>`;
-  document.getElementById("keys").textContent = mode === "contents"
-    ? "searching session contents  ·  ⌃j/⌃k move  ·  ↩ jump or show resume  ·  esc back to the board"
-    : "type to search  ·  ⌃j/⌃k move  ·  ⌃1-9 direct  ·  tab next unread  ·  ⌃p pin  ·  ⌃r rename  ·  ⌃x hide  ·  ⌃⌫ remove  ·  ↩ jump / F feedback  ·  esc clear/close";
   document.querySelectorAll(".specstates button[data-v]").forEach(button =>
     button.classList.toggle("cur", button.dataset.v === mode));
 }
@@ -1009,14 +1112,15 @@ function degraded(){ return hub.health === "degraded"; }
 
 // Three health states and never a mode name, matching settings.html.
 function lightParts(){
-  if (starting()) return { dot:STARTING, text:"Hub starting", warn:false };
-  if (degraded()) return { dot:AMBER, text:"Hub warning", warn:true };
-  return { dot:GREEN, text:"Hub healthy", warn:false };
+  if (starting()) return { dot:STARTING, text:"Connecting…", warn:false };
+  if (degraded()) return { dot:AMBER, text:"Hub disconnected", warn:true };
+  return { dot:GREEN, text:"Connected", warn:false };
 }
 function renderLight(){
   const p = lightParts(), el = document.getElementById("jlight");
   el.className = "jlight" + (p.warn ? " warn" : "") + (hub.popOpen ? " open" : "");
   el.innerHTML = '<span class="sdot" style="background:' + p.dot + '"></span>' + p.text;
+  document.getElementById("reconnect").hidden = !degraded() && !starting();
 }
 
 // Facts stay copyable; Uplink exists only for Remote.
@@ -1049,6 +1153,13 @@ function syncHealthButtons(){
     button.classList.toggle("cur", button.dataset.h === hub.health));
 }
 
+function toggleShortcuts(show = document.getElementById("shortcuts").hidden){
+  document.getElementById("shortcuts").hidden = !show;
+  document.getElementById("shortcut-toggle").setAttribute("aria-expanded", String(show));
+}
+document.getElementById("shortcut-toggle").onclick = () => toggleShortcuts();
+document.getElementById("verbs").onclick = () => { if (mode === "contents") activateResult(); else if (query && !query.startsWith("#")) enterContents(); else jumpSelected(); };
+document.getElementById("reconnect").onclick = () => { hub.health = "healthy"; syncHealthButtons(); renderLight(); renderPop(); };
 document.getElementById("jlight").onclick = e => {
   e.stopPropagation(); hub.popOpen = !hub.popOpen; renderLight(); renderPop();
 };
@@ -1142,6 +1253,8 @@ searchEl.addEventListener("input", () => {
 });
 
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !document.getElementById("shortcuts").hidden) { e.preventDefault(); toggleShortcuts(false); return; }
+  if (!editing && !query && e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleShortcuts(); return; }
   if (e.key === "Escape" && hub.popOpen) { e.preventDefault(); closePop(); return; }
   if (editing) return;
   const ctrl = e.ctrlKey;

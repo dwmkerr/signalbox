@@ -98,7 +98,9 @@ macOS uses `TerminalStyle` to return an `NSAttributedString`; iOS uses
 `ChatStyle` to return an `AttributedString`. Bold and italic styles compose into
 a bold-italic face, while code uses the code font and colour in preference to
 either emphasis style. The caller owns the palette so each app controls its
-theme. Tests pin contract-level text placement, while platform-specific pixels
+theme. On macOS, fonts without bold or italic faces keep their glyph metrics
+with a subtle stroke or slant; inline code clears this synthetic emphasis.
+Tests pin contract-level text placement, while platform-specific pixels
 remain outside the unit-test contract.
 
 ## Contract examples
